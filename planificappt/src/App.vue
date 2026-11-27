@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import tiempoEstimado from './components/tiempoEstimado.vue';
 import TaskForm from './components/TaskForm.vue'
 import {
   getTasks, saveTasks
@@ -77,4 +78,9 @@ const pendingTasks = computed(() => { return tasks.value.filter(task => !task.co
       </article>
     </div>
   </section>
+
+
+
+
+  <tiempo-estimado />
 </template>
