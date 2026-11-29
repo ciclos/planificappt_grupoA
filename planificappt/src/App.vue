@@ -4,20 +4,24 @@ import calendario from './components/calendario.vue'
 import TaskForm from './components/TaskForm.vue'
 import tiempoEstimado from './components/tiempoEstimado.vue'
 
-// Controla qué pantalla se ve: 'calendario' -> 'formulario' -> 'temporizador'
 const pantallaActual = ref('calendario')
 
 const tasks = ref([])
 const fechaSeleccionada = ref('')
 const tareaActivaId = ref(null)
 
-// Paso 1 -> Paso 2: El usuario pulsa un día en el calendario
+// Abre el formulario al pulsar un día libre del calendario
 function abrirFormularioConFecha(fechaISO) {
     fechaSeleccionada.value = fechaISO
     pantallaActual.value = 'formulario'
 }
 
-// Paso 2 -> Paso 3: El usuario guarda la tarea en TaskForm
+// Abre directamente el temporizador al pulsar una tarea ya guardada
+function abrirTemporizadorConTarea(taskId) {
+    tareaActivaId.value = taskId
+    pantallaActual.value = 'temporizador'
+}
+
 function guardarYActivarTemporizador(taskData) {
     const nuevaTarea = {
         id: Date.now().toString(),
@@ -28,6 +32,8 @@ function guardarYActivarTemporizador(taskData) {
         priority: taskData.priority,
         tags: taskData.tags,
         ejercicios: Number(taskData.ejercicios) || 1,
+        ejerciciosHechos: 0,
+        tiempoAcumuladoSegundos: 0,
         horaProgramada: taskData.horaProgramada || 'Sesión actual',
         completed: false
     }
@@ -37,9 +43,22 @@ function guardarYActivarTemporizador(taskData) {
     pantallaActual.value = 'temporizador'
 }
 
-function marcarCompletada(taskId) {
-    const tarea = tasks.value.find(t => t.id === taskId)
+function guardarProgresoParcial(datosSesion) {
+    const tarea = tasks.value.find(t => t.id === datosSesion.taskId)
     if (tarea) {
+        tarea.ejerciciosHechos = datosSesion.ejerciciosHechos
+        tarea.tiempoAcumuladoSegundos += datosSesion.segundosSesion
+        if (tarea.ejerciciosHechos >= tarea.ejercicios) {
+            tarea.completed = true
+        }
+    }
+}
+
+function marcarCompletada(datosSesion) {
+    const tarea = tasks.value.find(t => t.id === datosSesion.taskId)
+    if (tarea) {
+        tarea.ejerciciosHechos = datosSesion.ejerciciosHechos
+        tarea.tiempoAcumuladoSegundos += datosSesion.segundosSesion
         tarea.completed = true
     }
 }
@@ -53,9 +72,9 @@ function volverAlCalendario() {
     <main class="app-container">
         <header class="page-header">
             <h1>PlanificAppt</h1>
-            <p v-if="pantallaActual === 'calendario'">Paso 1: Selecciona un día en el calendario para planificar.</p>
-            <p v-else-if="pantallaActual === 'formulario'">Paso 2: Configura la actividad para el día {{ fechaSeleccionada }}.</p>
-            <p v-else>Paso 3: Mide el tiempo de tu actividad.</p>
+            <p v-if="pantallaActual === 'calendario'">Pulsa un día para crear tarea o pulsa una tarea guardada para continuar.</p>
+            <p v-else-if="pantallaActual === 'formulario'">Configura la actividad para el día {{ fechaSeleccionada }}.</p>
+            <p v-else>Mide el tiempo y guarda tu avance por bloques.</p>
         </header>
 
         <!-- PANTALLA 1: CALENDARIO -->
@@ -63,6 +82,7 @@ function volverAlCalendario() {
             v-if="pantallaActual === 'calendario'"
             :tasks="tasks"
             @seleccionar-dia="abrirFormularioConFecha"
+            @seleccionar-tarea="abrirTemporizadorConTarea"
         />
 
         <!-- PANTALLA 2: FORMULARIO DE TAREA -->
@@ -78,6 +98,7 @@ function volverAlCalendario() {
             v-else-if="pantallaActual === 'temporizador'"
             :tasks="tasks"
             :tarea-inicial-id="tareaActivaId"
+            @guardar-progreso="guardarProgresoParcial"
             @completar-tarea="marcarCompletada"
             @volver="volverAlCalendario"
         />

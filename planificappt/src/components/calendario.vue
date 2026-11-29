@@ -8,7 +8,7 @@ const props = defineProps({
     }
 });
 
-const emit = defineEmits(['seleccionar-dia']);
+const emit = defineEmits(['seleccionar-dia', 'seleccionar-tarea']);
 
 let mesActual = new Date().getMonth();
 let anioActual = new Date().getFullYear();
@@ -65,6 +65,10 @@ function tareasDelDia(numeroDia) {
 function pulsarDia(numeroDia) {
     emit('seleccionar-dia', obtenerFechaISO(numeroDia));
 }
+
+function pulsarTarea(taskId) {
+    emit('seleccionar-tarea', taskId);
+}
 </script>
 
 <template>
@@ -72,7 +76,7 @@ function pulsarDia(numeroDia) {
         <div class="calendario-header">
             <div>
                 <h2>Calendario — {{ meses[mesActual] }} {{ anioActual }}</h2>
-                <p class="ayuda-clic">Haz clic en cualquier día para añadir una actividad</p>
+                <p class="ayuda-clic">Haz clic en un día vacío para añadir una actividad o pulsa una tarea para abrirla</p>
             </div>
             <div class="vista-buttons">
                 <button :class="{ active: vista === 'mes' }" @click="vista = 'mes'">Mes</button>
@@ -103,6 +107,8 @@ function pulsarDia(numeroDia) {
                             :key="tarea.id"
                             class="mini-tarea"
                             :class="{ completada: tarea.completed }"
+                            :title="`Abrir: ${tarea.title} (${tarea.ejerciciosHechos}/${tarea.ejercicios})`"
+                            @click.stop="pulsarTarea(tarea.id)"
                         >
                             {{ tarea.title }}
                         </span>
@@ -133,6 +139,8 @@ function pulsarDia(numeroDia) {
                             :key="tarea.id"
                             class="mini-tarea"
                             :class="{ completada: tarea.completed }"
+                            :title="`Abrir: ${tarea.title} (${tarea.ejerciciosHechos}/${tarea.ejercicios})`"
+                            @click.stop="pulsarTarea(tarea.id)"
                         >
                             {{ tarea.title }}
                         </span>
@@ -154,8 +162,9 @@ function pulsarDia(numeroDia) {
                         :key="tarea.id"
                         class="tarea-dia-detalle"
                         :class="{ completada: tarea.completed }"
+                        @click.stop="pulsarTarea(tarea.id)"
                     >
-                        <strong>{{ tarea.title }}</strong> — {{ tarea.module }}
+                        <strong>{{ tarea.title }}</strong> — {{ tarea.module }} ({{ tarea.ejerciciosHechos }}/{{ tarea.ejercicios }} hechos)
                     </div>
                 </div>
             </div>
@@ -282,11 +291,17 @@ function pulsarDia(numeroDia) {
     background: #e9e1f4;
     color: #49366f;
     font-size: 11px;
-    padding: 2px 6px;
+    padding: 3px 6px;
     border-radius: 5px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    font-weight: 600;
+}
+
+.mini-tarea:hover {
+    background: #7051a3;
+    color: white;
 }
 
 .mini-tarea.completada {
@@ -295,12 +310,21 @@ function pulsarDia(numeroDia) {
     text-decoration: line-through;
 }
 
+.mini-tarea.completada:hover {
+    background: #16a34a;
+    color: white;
+}
+
 .tarea-dia-detalle {
     background: #f5f2fa;
     border-left: 4px solid #7051a3;
     padding: 10px 14px;
     border-radius: 8px;
     font-size: 14px;
+}
+
+.tarea-dia-detalle:hover {
+    background: #e9e1f4;
 }
 
 .tarea-dia-detalle.completada {
