@@ -1,7 +1,7 @@
 <script setup>
-import HelloWorld from './components/HelloWorld.vue'
+import Calendario from './components/calendario.vue'
 </script>
 
 <template>
-  <HelloWorld />
+  <Calendario />
 </template>
