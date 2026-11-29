@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import TaskForm from './components/TaskForm.vue'
+import TiempoEstimado from './components/tiempoEstimado.vue'
 
 //lista de tareas
 const tasks = ref([])
