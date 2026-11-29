@@ -1,6 +1,5 @@
 <script setup>
 import { computed, ref } from 'vue'
-import tiempoEstimado from './components/tiempoEstimado.vue';
 import TaskForm from './components/TaskForm.vue'
 import {
   getTasks, saveTasks
@@ -9,16 +8,10 @@ import {
 //recuperar las tareas guardadas
 const tasks = ref(getTasks())
 
-const showForm = ref(true)
-const storageError = ref(false)
+const showForm = ref(true);
 
-//guardar los cambios
-function persistTasks() {
-  storageError.value = !saveTasks(tasks.value)
-}
-
-//añadir tarea
-function addTask(taskData) {
+function addTask(taskData){
+  console.log("app.vue ha recibido ", taskData);
   const newTask = {
     title: taskData.title,
     description: taskData.description,
@@ -30,34 +23,33 @@ function addTask(taskData) {
     id: Date.now().toString()
   }
 
-  tasks.value.unshift(newTask)
+  tasks.value.unshift(newTask);
 
-  persistTasks()
-
-  showForm.value = false
-
+  showForm.value = false;
 }
 
-//eliminar tarea
-function deleteTask(taskId) {
-  tasks.value = tasks.value.filter(task => task.id !== taskId)
-  persistTasks()
+function deleteTask(taskId){
+  tasks.value = tasks.value.filter(task => task.id !== taskId);
 }
 
-//calcular total tareas
-const totalTasks = computed(() => { return tasks.value.length })
-//calcular tareas pendientes
-const pendingTasks = computed(() => { return tasks.value.filter(task => !task.completed).length })
+const totalTasks = computed(() => {
+  return tasks.value.length;
+});
+
+const pendingTasks = computed(() => {
+  return tasks.value.filter(task => !task.completed).length
+});
+
+
 
 
 </script>
 
 <template>
-  <TaskForm v-if="showForm" @save="addTask" @cancel="showForm = false" />
+  <TaskForm v-if="showForm" @save="addTask" @cancel="showForm = false"></TaskForm>
   <div v-if="!showForm">
     <button @click="showForm = true">Añadir otra tarea</button>
   </div>
-  <p v-if="storageError">Error al guardar las tareas</p>
 
   <section>
     <h2>Mis tareas</h2>
@@ -70,10 +62,10 @@ const pendingTasks = computed(() => { return tasks.value.filter(task => !task.co
       <p>Tareas pendientes: {{ pendingTasks }}</p>
       <article v-for="task in tasks" :key="task.id">
         <h3>{{ task.title }}</h3>
-        <p v-if="task.description">{{ task.description }}</p>
+        <p>{{ task.description }}</p>
         <p>Módulo: {{ task.module }}</p>
         <p>Prioridad: {{ task.priority }}</p>
-        <p v-if="task.tags.length > 0">Etiquetas: {{ task.tags }}</p>
+        <p>Etiquetas: {{ task.tags }}</p>
         <button @click="deleteTask(task.id)">Eliminar tarea</button>
       </article>
     </div>

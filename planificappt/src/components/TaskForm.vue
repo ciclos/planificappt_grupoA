@@ -1,35 +1,36 @@
 <script setup>
-import { ref } from 'vue'
+import { ref } from 'vue';
 
-const title = ref('')
-const description = ref('')
-const dueDate = ref('')
-const module = ref('')
-const priority = ref('')
-const tags = ref('')
+const title = ref('');
+const description = ref('');
+const dueDate = ref('');
+const module = ref('');
+const priority = ref('media');
+const tags = ref('');
 
-const emit = defineEmits(['save', 'cancel'])
+const emit = defineEmits(['save', 'cancel']);
 
-const titleError = ref('')
+const titleError = ref('');
 
-function validateForm(){
+function validateForm() {
     if(title.value === ''){
-        titleError.value = "El título es obligatorio."
-        return false
+        titleError.value = "El título es obligatorio.";
+        return false;
     }
 
     if(title.value.length < 4){
-        titleError.value = "El título debe contener al menos 4 caracteres."
-        return false
+        titleError.value = "El título debe contener al menos 4 caracteres.";
+        return false;
     }
 
-    titleError.value = ''
-    return true
+    titleError.value = '';
+    return true;
 }
 
 function submitForm() {
+    console.log("Se ha dado submit");
     if(!validateForm()){
-        return
+        return;
     }
 
     const newTask = {
@@ -41,8 +42,12 @@ function submitForm() {
         tags: tags.value.split(',')
     }
 
-    emit('save', newTask)
+    emit('save', newTask);
 }
+
+
+
+
 </script>
 
 <template>
@@ -68,11 +73,9 @@ function submitForm() {
         </select>
 
         <label for="tags">Etiquetas</label>
-        <input type="text" name="tags" id="tags" v-model="tags" placeholder="Práctica, Estudio...">
+        <input type="text" name="tags" id="tags" placeholder="Práctica, Estudio..." v-model="tags">
 
         <button type="submit">Guardar</button>
         <button type="button" @click="emit('cancel')">Cancelar</button>
     </form>
-
-
 </template>
