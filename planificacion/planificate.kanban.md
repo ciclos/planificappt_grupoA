@@ -39,9 +39,11 @@ Como estudiante quiero crear y gestionar categorías mediante etiquetas para cla
 #### Visualización del calendario
 <!-- id: task-1792406364350-39 -->
 Como estudiante quiero visualizar mis tareas distribuidas temporalmente en un calendario para gestionar mi tiempo diario y semanal de un vistazo.
-- [ ] Componente visual del calendario (con vistas por día/semana/mes)
-- [ ] Consulta de BDD y servicio para obtener las tareas filtradas por fechas
-- [ ] Ubicación de cada tarea en su bloque horario correspondiente
+- [ ] Implementar la estructura e interfaz del calendario mensual
+- [ ] Implementar el cálculo y distribución de los días del mes
+- [ ] Implementar el cambio entre las vistas mensual, semanal y diaria
+- [ ] Implementar el cálculo de los días correspondientes a la semana actual
+- [ ] Implementar la visualización de la fecha en la vista diaria
 <!-- priority: high -->
 <!-- workload: hard -->
 <!-- assignee: Elena -->
