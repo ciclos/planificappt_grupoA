@@ -1,17 +1,14 @@
 <script setup>
 import { computed, ref } from 'vue'
 import TaskForm from './components/TaskForm.vue'
-import {
-  getTasks, saveTasks
-} from './services/taskStorage.js'
 
-//recuperar las tareas guardadas
-const tasks = ref(getTasks())
+//lista de tareas
+const tasks = ref([])
 
-const showForm = ref(true);
+const showForm = ref(true)
 
-function addTask(taskData){
-  console.log("app.vue ha recibido ", taskData);
+//añadir tarea
+function addTask(taskData) {
   const newTask = {
     title: taskData.title,
     description: taskData.description,
@@ -23,30 +20,28 @@ function addTask(taskData){
     id: Date.now().toString()
   }
 
-  tasks.value.unshift(newTask);
+  tasks.value.unshift(newTask)
 
-  showForm.value = false;
+  showForm.value = false
+
 }
 
-function deleteTask(taskId){
-  tasks.value = tasks.value.filter(task => task.id !== taskId);
-}
-
-const totalTasks = computed(() => {
-  return tasks.value.length;
-});
-
-const pendingTasks = computed(() => {
-  return tasks.value.filter(task => !task.completed).length
-});
+  // eliminar tarea
+  function deleteTask(taskId) {
+    tasks.value = tasks.value.filter(task => task.id !== taskId)
+  }
 
 
+//calcular total tareas
+const totalTasks = computed(() => { return tasks.value.length })
+//calcular tareas pendientes
+const pendingTasks = computed(() => { return tasks.value.filter(task => !task.completed).length })
 
 
 </script>
 
 <template>
-  <TaskForm v-if="showForm" @save="addTask" @cancel="showForm = false"></TaskForm>
+  <TaskForm v-if="showForm" @save="addTask" @cancel="showForm = false" />
   <div v-if="!showForm">
     <button @click="showForm = true">Añadir otra tarea</button>
   </div>
@@ -62,17 +57,12 @@ const pendingTasks = computed(() => {
       <p>Tareas pendientes: {{ pendingTasks }}</p>
       <article v-for="task in tasks" :key="task.id">
         <h3>{{ task.title }}</h3>
-        <p>{{ task.description }}</p>
+        <p v-if="task.description">{{ task.description }}</p>
         <p>Módulo: {{ task.module }}</p>
         <p>Prioridad: {{ task.priority }}</p>
-        <p>Etiquetas: {{ task.tags }}</p>
+        <p v-if="task.tags.length > 0">Etiquetas: {{ task.tags }}</p>
         <button @click="deleteTask(task.id)">Eliminar tarea</button>
       </article>
     </div>
   </section>
-
-
-
-
-  <tiempo-estimado />
 </template>
