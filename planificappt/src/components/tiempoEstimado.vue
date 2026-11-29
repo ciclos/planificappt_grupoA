@@ -1,85 +1,56 @@
 <script setup>
 import { ref, computed } from 'vue'
 
+const props = defineProps({
+    tasks: {
+        type: Array,
+        default: () => []
+    },
+    tareaInicialId: {
+        type: String,
+        default: null
+    }
+})
+
+const emit = defineEmits(['completar-tarea', 'volver'])
+
 const asignaturasInfo = {
     'Desarrollo Web en Entorno Cliente': { icon: '⚡', color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.12)' },
-    'Diseño de Interfaces Web': { icon: '🎨', color: '#ec4899', bg: 'rgba(236, 72, 153, 0.12)' },
+    'Diseño de Interfaces Web': { icon: '🎨', color: '#7051a3', bg: 'rgba(112, 81, 163, 0.12)' },
     'Desarrollo Web en Entorno Servidor': { icon: '🖥️', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.12)' },
     'Inglés Técnico': { icon: '🌍', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.12)' }
 }
 
-const tareasAsignadas = ref([
-    {
-        id: 101,
-        titulo: 'Práctica 3: Componentes y Reactividad en Vue 3',
-        asignatura: 'Desarrollo Web en Entorno Cliente',
-        ejercicios: 4,
-        horaProgramada: '17:00 - 18:30',
-        fecha: 'Hoy, 11 Noviembre',
-        descripcion: 'Resolver los ejercicios de comunicación entre componentes, props y emits.',
-        completada: false
-    },
-    {
-        id: 102,
-        titulo: 'Maquetación Responsive con CSS Grid',
-        asignatura: 'Diseño de Interfaces Web',
-        ejercicios: 3,
-        horaProgramada: '18:45 - 19:45',
-        fecha: 'Hoy, 11 Noviembre',
-        descripcion: 'Adaptar la vista de tarjetas a móvil, tablet y escritorio.',
-        completada: false
-    },
-    {
-        id: 103,
-        titulo: 'Controladores y Rutas REST en Laravel',
-        asignatura: 'Desarrollo Web en Entorno Servidor',
-        ejercicios: 5,
-        horaProgramada: '10:00 - 12:00',
-        fecha: 'Mañana, 12 Noviembre',
-        descripcion: 'Implementar endpoints CRUD con validación de formularios.',
-        completada: false
-    },
-    {
-        id: 104,
-        titulo: 'Technical Documentation Reading',
-        asignatura: 'Inglés Técnico',
-        ejercicios: 2,
-        horaProgramada: '12:30 - 13:15',
-        fecha: 'Mañana, 12 Noviembre',
-        descripcion: 'Leer la documentación oficial y responder al cuestionario.',
-        completada: false
-    }
-])
-
-const tareaSeleccionadaId = ref(101)
+const tareaSeleccionadaId = ref(props.tareaInicialId)
 const vistaActiva = ref('sesion')
 
 const tareaActual = computed(() => {
-    return tareasAsignadas.value.find(t => t.id === tareaSeleccionadaId.value) || tareasAsignadas.value[0]
+    if (props.tasks.length === 0) return null
+    return props.tasks.find(t => t.id === tareaSeleccionadaId.value) || props.tasks[0]
 })
 
 function cambiarTarea(nuevoId) {
     if (enCurso.value) return
-    tareaSeleccionadaId.value = Number(nuevoId)
+    tareaSeleccionadaId.value = nuevoId
     reiniciarDatosSesion()
 }
 
-//SUBTAREA 2
+// SUBTAREA 2
 const enCurso = ref(false)
 const horaInicio = ref(null)
 const horaInicioTexto = ref('')
 const ejerciciosHechos = ref(0)
 
-// Calcula el porcentaje para la barra de progreso
 const porcentajeProgreso = computed(() => {
-    if (tareaActual.value.ejercicios === 0) return 0
+    if (!tareaActual.value || tareaActual.value.ejercicios === 0) return 0
     return Math.round((ejerciciosHechos.value / tareaActual.value.ejercicios) * 100)
 })
 
 function iniciarTarea() {
+    if (!tareaActual.value) return
     const ahora = new Date()
     horaInicio.value = ahora
-    horaInicioTexto.value = ahora.toLocaleTimeString() // Ej: "17:05:12"
+    horaInicioTexto.value = ahora.toLocaleTimeString()
     ejerciciosHechos.value = 0
     enCurso.value = true
 }
@@ -99,7 +70,7 @@ function cancelarSesion() {
 }
 
 function sumarEjercicio() {
-    if (ejerciciosHechos.value < tareaActual.value.ejercicios) {
+    if (tareaActual.value && ejerciciosHechos.value < tareaActual.value.ejercicios) {
         ejerciciosHechos.value++
     }
 }
@@ -110,39 +81,35 @@ function restarEjercicio() {
     }
 }
 
-//SUBTAREA 3
+// SUBTAREA 3
 const notasSesion = ref('')
 const dificultad = ref('normal')
 const mostrarModal = ref(false)
 const ultimaTareaGuardada = ref(null)
 
 function finalizarTarea() {
-    if (!horaInicio.value) return
+    if (!horaInicio.value || !tareaActual.value) return
 
     const horaFin = new Date()
     const horaFinTexto = horaFin.toLocaleTimeString()
 
-    // Diferencia en milisegundos dividida entre 1000 para tener segundos
-    // Usamos Math.max(1, ...) por si se prueba en menos de 1 segundo
     const segundosTotales = Math.max(1, Math.round((horaFin - horaInicio.value) / 1000))
 
-    // Formateamos a minutos y segundos legibles
     const min = Math.floor(segundosTotales / 60)
     const seg = segundosTotales % 60
     const tiempoLegible = min > 0 ? `${min}m ${seg}s` : `${seg}s`
 
-    // Media por ejercicio
     const mediaSeg = (segundosTotales / tareaActual.value.ejercicios).toFixed(1)
     const mediaMin = (mediaSeg / 60).toFixed(2)
 
-    tareaActual.value.completada = true
+    emit('completar-tarea', tareaActual.value.id)
     enCurso.value = false
 
     const registro = {
         id: Date.now(),
         tareaOriginalId: tareaActual.value.id,
-        titulo: tareaActual.value.titulo,
-        asignatura: tareaActual.value.asignatura,
+        titulo: tareaActual.value.title,
+        asignatura: tareaActual.value.module,
         ejercicios: tareaActual.value.ejercicios,
         tramoHorario: `${horaInicioTexto.value} - ${horaFinTexto}`,
         tiempoTotalSegundos: segundosTotales,
@@ -151,7 +118,7 @@ function finalizarTarea() {
         mediaMin: mediaMin,
         notas: notasSesion.value,
         dificultad: dificultad.value,
-        fechaCorta: tareaActual.value.fecha
+        fechaCorta: tareaActual.value.dueDate
     }
 
     historialTareas.value.unshift(registro)
@@ -159,27 +126,23 @@ function finalizarTarea() {
     mostrarModal.value = true
 }
 
-function cerrarModal() {
+function cerrarYVolverCalendario() {
     mostrarModal.value = false
     reiniciarDatosSesion()
-
-    // Pasa automáticamente a la siguiente tarea pendiente
-    const siguiente = tareasAsignadas.value.find(t => !t.completada)
-    if (siguiente) {
-        tareaSeleccionadaId.value = siguiente.id
-    }
+    emit('volver')
 }
 
-//SUBTAREA 4
+// SUBTAREA 4
 const historialTareas = ref([])
 
-//SUBTAREA 5
+// SUBTAREA 5
 const estimacionAsignatura = computed(() => {
+    if (!tareaActual.value) return null
     let totalSeg = 0
     let totalEjer = 0
 
     for (const item of historialTareas.value) {
-        if (item.asignatura === tareaActual.value.asignatura) {
+        if (item.asignatura === tareaActual.value.module) {
             totalSeg += item.tiempoTotalSegundos
             totalEjer += item.ejercicios
         }
@@ -240,13 +203,17 @@ function obtenerDatosAsignatura(nombreAsignatura) {
         <!-- CABECERA Y PESTAÑAS -->
         <header class="window-header">
             <div class="header-left">
+                <button class="btn-back-cal" :disabled="enCurso" @click="emit('volver')">
+                    ← Calendario
+                </button>
+
                 <div class="calendar-pill">
-                    <span> Tareas Asignadas </span>
+                    <span>Temporizador</span>
                     <span class="live-dot" :class="{ active: enCurso }"></span>
                 </div>
 
-                <span class="scheduled-time-badge">
-                    {{ tareaActual.fecha }} · {{ tareaActual.horaProgramada }}
+                <span v-if="tareaActual" class="scheduled-time-badge">
+                    {{ tareaActual.dueDate }} · {{ tareaActual.horaProgramada }}
                 </span>
             </div>
 
@@ -258,7 +225,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                     </button>
                     <button class="tab-btn" :class="{ active: vistaActiva === 'historial' }"
                         @click="vistaActiva = 'historial'">
-                        Completadas ({{ historialTareas.length }}/{{ tareasAsignadas.length }})
+                        Completadas ({{ historialTareas.length }}/{{ props.tasks.length }})
                     </button>
                     <button class="tab-btn" :class="{ active: vistaActiva === 'estadisticas' }"
                         @click="vistaActiva = 'estadisticas'">
@@ -268,15 +235,14 @@ function obtenerDatosAsignatura(nombreAsignatura) {
             </div>
         </header>
 
-        <main v-if="vistaActiva === 'sesion'" class="window-body">
-
+        <main v-if="vistaActiva === 'sesion' && tareaActual" class="window-body">
             <!-- SUBTAREA 1: Selector y Ficha de la Tarea -->
             <div class="task-selector-bar">
-                <label class="selector-label">Seleccionar tarea programada:</label>
-                <select :value="tareaSeleccionadaId" class="modern-select" :disabled="enCurso"
+                <label class="selector-label">Actividad seleccionada:</label>
+                <select :value="tareaActual.id" class="modern-select" :disabled="enCurso"
                     @change="cambiarTarea($event.target.value)">
-                    <option v-for="t in tareasAsignadas" :key="t.id" :value="t.id">
-                        {{ t.completada ? ' [HECHA]' : '[PENDIENTE]' }} {{ t.titulo }} ({{ t.asignatura }})
+                    <option v-for="t in props.tasks" :key="t.id" :value="t.id">
+                        {{ t.completed ? '[HECHA]' : '[PENDIENTE]' }} {{ t.title }} ({{ t.module }})
                     </option>
                 </select>
             </div>
@@ -285,16 +251,16 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                 <div class="task-info-main">
                     <div class="subject-row">
                         <div class="subject-badge" :style="{
-                            backgroundColor: asignaturasInfo[tareaActual.asignatura]?.bg,
-                            color: asignaturasInfo[tareaActual.asignatura]?.color
+                            backgroundColor: asignaturasInfo[tareaActual.module]?.bg || '#eef2ff',
+                            color: asignaturasInfo[tareaActual.module]?.color || '#4f46e5'
                         }">
-                            <span>{{ asignaturasInfo[tareaActual.asignatura]?.icon }}</span>
-                            <span>{{ tareaActual.asignatura }}</span>
+                            <span>{{ asignaturasInfo[tareaActual.module]?.icon || '📚' }}</span>
+                            <span>{{ tareaActual.module }}</span>
                         </div>
 
                         <div class="badges-group">
-                            <span class="task-state-pill" :class="tareaActual.completada ? 'done' : 'pending'">
-                                {{ tareaActual.completada ? 'Tarea Hecha' : 'Pendiente de entrega' }}
+                            <span class="task-state-pill" :class="tareaActual.completed ? 'done' : 'pending'">
+                                {{ tareaActual.completed ? 'Tarea Hecha' : 'Pendiente de entrega' }}
                             </span>
 
                             <span class="status-indicator-badge" :class="{ running: enCurso }">
@@ -304,8 +270,8 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                         </div>
                     </div>
 
-                    <h2 class="readonly-task-title">{{ tareaActual.titulo }}</h2>
-                    <p class="task-description-hint">{{ tareaActual.descripcion }}</p>
+                    <h2 class="readonly-task-title">{{ tareaActual.title }}</h2>
+                    <p class="task-description-hint">{{ tareaActual.description || 'Sin descripción adicional.' }}</p>
                 </div>
 
                 <div class="readonly-meta-strip">
@@ -319,10 +285,10 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                     </div>
                 </div>
 
-                <!-- Banner conectado a SUBTAREA 5 (Estimación previa) -->
+                <!-- Banner conectado a SUBTAREA 5 -->
                 <div v-if="estimacionAsignatura" class="estimation-hint-banner">
                     <div>
-                        <strong>Estimación según tu ritmo previo:</strong> En <em>{{ tareaActual.asignatura }}</em>
+                        <strong>Estimación según tu ritmo previo:</strong> En <em>{{ tareaActual.module }}</em>
                         sueles tardar <strong>{{ estimacionAsignatura.mediaTexto }}/ejercicio</strong>.
                         Tiempo estimado para esta tarea: <strong>~{{ estimacionAsignatura.estimacionMin }}
                             minutos</strong>.
@@ -330,6 +296,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                 </div>
             </section>
 
+            <!-- SUBTAREA 2: Cronómetro Inicio - Fin -->
             <section class="timer-card" :class="{ 'timer-running': enCurso }">
                 <div class="timer-top-status">
                     <span class="timer-sublabel">CONTROL DE HORA INICIO — FIN</span>
@@ -379,8 +346,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 
                 <div class="timer-controls">
                     <button v-if="!enCurso" class="control-btn btn-start" @click="iniciarTarea">
-                        <span>{{ tareaActual.completada ? 'Registrar Nuevo Intento' : 'Empezar Tarea (Marcar Inicio)'
-                            }}</span>
+                        <span>{{ tareaActual.completed ? 'Registrar Nuevo Intento' : 'Empezar Tarea (Marcar Inicio)' }}</span>
                     </button>
 
                     <button v-if="enCurso" class="control-btn btn-finish" @click="finalizarTarea">
@@ -394,6 +360,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                 </div>
             </section>
 
+            <!-- SUBTAREA 3: Observaciones -->
             <section class="task-notes-section">
                 <div class="notes-header">
                     <label class="notes-label">Observaciones al realizar la tarea:</label>
@@ -418,6 +385,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
             </section>
         </main>
 
+        <!-- SUBTAREA 4: Historial -->
         <main v-else-if="vistaActiva === 'historial'" class="window-body">
             <div class="history-view-card">
                 <div class="history-toolbar">
@@ -452,8 +420,8 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                                     <div class="table-task-cell">
                                         <strong>{{ item.titulo }}</strong>
                                         <span class="mini-subject-pill" :style="{
-                                            backgroundColor: asignaturasInfo[item.asignatura]?.bg,
-                                            color: asignaturasInfo[item.asignatura]?.color
+                                            backgroundColor: asignaturasInfo[item.asignatura]?.bg || '#eef2ff',
+                                            color: asignaturasInfo[item.asignatura]?.color || '#4f46e5'
                                         }">
                                             {{ item.asignatura }}
                                         </span>
@@ -480,6 +448,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
             </div>
         </main>
 
+        <!-- SUBTAREA 5: Estadísticas -->
         <main v-else-if="vistaActiva === 'estadisticas'" class="window-body">
             <div class="metrics-container">
                 <h3 class="view-heading">Resumen de Tiempos y Estimaciones</h3>
@@ -496,8 +465,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                     <div class="stat-card">
                         <span class="stat-icon">✅</span>
                         <div class="stat-content">
-                            <span class="stat-value">{{ resumenMetricas.totalTareas }} / {{ tareasAsignadas.length
-                                }}</span>
+                            <span class="stat-value">{{ resumenMetricas.totalTareas }} / {{ props.tasks.length }}</span>
                             <span class="stat-label">Tareas Hechas</span>
                         </div>
                     </div>
@@ -527,10 +495,8 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                             </div>
                             <div class="asig-metric">
                                 <template v-if="obtenerDatosAsignatura(nombreAsig).hechas > 0">
-                                    <span class="badge-count">{{ obtenerDatosAsignatura(nombreAsig).hechas }}
-                                        hechas</span>
-                                    <span class="badge-avg">{{ obtenerDatosAsignatura(nombreAsig).mediaMin }} min /
-                                        ejercicio</span>
+                                    <span class="badge-count">{{ obtenerDatosAsignatura(nombreAsig).hechas }} hechas</span>
+                                    <span class="badge-avg">{{ obtenerDatosAsignatura(nombreAsig).mediaMin }} min / ejercicio</span>
                                 </template>
                                 <span v-else class="text-muted">Sin mediciones aún</span>
                             </div>
@@ -540,6 +506,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
             </div>
         </main>
 
+        <!-- MODAL DE RESUMEN -->
         <div v-if="mostrarModal && ultimaTareaGuardada" class="modal-backdrop">
             <div class="completion-dialog">
                 <div class="dialog-badge">TAREA MARCADA COMO HECHA</div>
@@ -573,8 +540,8 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                 </div>
 
                 <div class="dialog-actions">
-                    <button class="btn-primary" @click="cerrarModal">
-                        <span>Siguiente Tarea Pendiente →</span>
+                    <button class="btn-primary" @click="cerrarYVolverCalendario">
+                        Volver al Calendario →
                     </button>
                 </div>
             </div>
@@ -584,10 +551,10 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 
 <style scoped>
 .calendar-task-window {
-    background: var(--surface, #ffffff);
-    border-radius: var(--radius-xl, 20px);
-    box-shadow: var(--shadow-modal, 0 10px 30px rgba(0, 0, 0, 0.08));
-    border: 1px solid var(--border-color, #e2e8f0);
+    background: #ffffff;
+    border-radius: 20px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    border: 1px solid #e2e8f0;
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -601,8 +568,8 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     align-items: center;
     justify-content: space-between;
     padding: 16px 24px;
-    background: var(--surface-subtle, #f8fafc);
-    border-bottom: 1px solid var(--border-color, #e2e8f0);
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
     gap: 16px;
     flex-wrap: wrap;
 }
@@ -616,14 +583,30 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     flex-wrap: wrap;
 }
 
+.btn-back-cal {
+    background: #eeeaf4;
+    color: #51466a;
+    border: none;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-back-cal:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
 .calendar-pill {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     padding: 6px 14px;
-    background: var(--primary-light, #eef2ff);
-    color: var(--primary, #4f46e5);
-    border: 1px solid var(--primary-border, #c7d2fe);
+    background: #eef2ff;
+    color: #4f46e5;
+    border: 1px solid #c7d2fe;
     border-radius: 999px;
     font-size: 13px;
     font-weight: 700;
@@ -644,15 +627,15 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 .scheduled-time-badge {
     font-size: 13px;
     font-weight: 600;
-    color: var(--text-secondary, #475569);
+    color: #475569;
 }
 
 .view-tabs {
     display: flex;
-    background: var(--surface, #ffffff);
+    background: #ffffff;
     padding: 4px;
     border-radius: 999px;
-    border: 1px solid var(--border-color, #e2e8f0);
+    border: 1px solid #e2e8f0;
 }
 
 .tab-btn {
@@ -661,13 +644,13 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     padding: 6px 12px;
     font-size: 13px;
     font-weight: 600;
-    color: var(--text-secondary, #475569);
+    color: #475569;
     border-radius: 999px;
     cursor: pointer;
 }
 
 .tab-btn.active {
-    background: var(--primary, #4f46e5);
+    background: #7051a3;
     color: #ffffff;
 }
 
@@ -688,24 +671,24 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
-    color: var(--text-muted, #64748b);
+    color: #64748b;
 }
 
 .modern-select {
     width: 100%;
     padding: 10px 14px;
-    background: var(--surface, #ffffff);
-    border: 1px solid var(--border-color, #e2e8f0);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
     border-radius: 10px;
     font-size: 14px;
     font-weight: 600;
-    color: var(--text-primary, #0f172a);
+    color: #0f172a;
     cursor: pointer;
 }
 
 .task-info-card {
-    background: var(--surface-subtle, #f8fafc);
-    border: 1px solid var(--border-color, #e2e8f0);
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
     border-radius: 16px;
     padding: 20px 24px;
     display: flex;
@@ -780,13 +763,14 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 .readonly-task-title {
     font-size: 20px;
     font-weight: 700;
-    color: var(--text-primary, #0f172a);
+    color: #0f172a;
     margin: 4px 0;
 }
 
 .task-description-hint {
     font-size: 14px;
-    color: var(--text-secondary, #475569);
+    color: #475569;
+    margin: 0;
 }
 
 .readonly-meta-strip {
@@ -794,7 +778,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     gap: 16px;
     flex-wrap: wrap;
     padding-top: 10px;
-    border-top: 1px solid var(--border-color, #e2e8f0);
+    border-top: 1px solid #e2e8f0;
 }
 
 .meta-pill {
@@ -802,11 +786,11 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     align-items: center;
     gap: 6px;
     font-size: 13px;
-    color: var(--text-secondary, #475569);
-    background: var(--surface, #ffffff);
+    color: #475569;
+    background: #ffffff;
     padding: 6px 12px;
     border-radius: 10px;
-    border: 1px solid var(--border-color, #e2e8f0);
+    border: 1px solid #e2e8f0;
 }
 
 .estimation-hint-banner {
@@ -822,8 +806,8 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 }
 
 .timer-card {
-    background: var(--surface, #ffffff);
-    border: 2px solid var(--border-color, #e2e8f0);
+    background: #ffffff;
+    border: 2px solid #e2e8f0;
     border-radius: 16px;
     padding: 28px 24px;
     text-align: center;
@@ -859,7 +843,6 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     font-weight: 700;
 }
 
-/* Diseño visual de Hora Inicio - Hora Fin */
 .time-range-display {
     display: flex;
     align-items: center;
@@ -869,8 +852,8 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 }
 
 .time-box {
-    background: var(--surface-subtle, #f8fafc);
-    border: 1px solid var(--border-color, #e2e8f0);
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
     border-radius: 14px;
     padding: 16px 28px;
     display: flex;
@@ -890,7 +873,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     font-family: monospace;
     font-size: 28px;
     font-weight: 700;
-    color: var(--text-primary, #0f172a);
+    color: #0f172a;
 }
 
 .time-arrow {
@@ -900,7 +883,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 }
 
 .exercise-progress-box {
-    background: var(--surface-subtle, #f8fafc);
+    background: #f8fafc;
     border-radius: 12px;
     padding: 16px 20px;
     display: flex;
@@ -924,7 +907,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 
 .progress-fill {
     height: 100%;
-    background: linear-gradient(90deg, #4f46e5 0%, #10b981 100%);
+    background: linear-gradient(90deg, #7051a3 0%, #10b981 100%);
     transition: width 0.3s ease;
 }
 
@@ -1062,23 +1045,17 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     gap: 16px;
 }
 
-.history-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-}
-
 .view-heading {
     font-size: 18px;
     font-weight: 700;
     color: #0f172a;
+    margin: 0;
 }
 
 .view-subheading {
     font-size: 13px;
     color: #475569;
+    margin: 4px 0 0 0;
 }
 
 .empty-state {
@@ -1090,16 +1067,10 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     color: #0f172a;
 }
 
-.empty-icon {
-    font-size: 36px;
-    display: block;
-    margin-bottom: 8px;
-}
-
 .btn-primary-sm {
     margin-top: 12px;
     padding: 8px 18px;
-    background: #4f46e5;
+    background: #7051a3;
     color: #fff;
     border: none;
     border-radius: 999px;
@@ -1238,6 +1209,10 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     color: #0f172a;
 }
 
+.subject-breakdown-card h4 {
+    margin: 0;
+}
+
 .breakdown-list {
     display: flex;
     flex-direction: column;
@@ -1272,7 +1247,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 .badge-avg {
     font-size: 13px;
     font-weight: 700;
-    color: #4f46e5;
+    color: #7051a3;
 }
 
 .text-muted {
@@ -1368,7 +1343,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 }
 
 .btn-primary {
-    background: #4f46e5;
+    background: #7051a3;
     color: #fff;
 }
 </style>

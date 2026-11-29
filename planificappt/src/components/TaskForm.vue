@@ -1,12 +1,20 @@
-
 <script setup>
 import { ref } from 'vue'
 
+const props = defineProps({
+    fechaInicial: {
+        type: String,
+        default: ''
+    }
+})
+
 const title = ref('')
 const description = ref('')
-const dueDate = ref('')
-const module = ref('')
+const dueDate = ref(props.fechaInicial)
+const module = ref('Desarrollo Web en Entorno Cliente')
 const priority = ref('media')
+const ejercicios = ref(1)
+const horaProgramada = ref('')
 const tags = ref('')
 
 const emit = defineEmits(['save', 'cancel'])
@@ -14,12 +22,12 @@ const emit = defineEmits(['save', 'cancel'])
 const titleError = ref('')
 
 function validateForm() {
-    if (title.value === '') {
+    if (title.value.trim() === '') {
         titleError.value = 'El título es obligatorio.'
         return false
     }
 
-    if (title.value.length < 4) {
+    if (title.value.trim().length < 4) {
         titleError.value = 'El título debe contener al menos 4 caracteres.'
         return false
     }
@@ -33,13 +41,20 @@ function submitForm() {
         return
     }
 
+    const listaEtiquetas = tags.value
+        .split(',')
+        .map(tag => tag.trim())
+        .filter(tag => tag !== '')
+
     const newTask = {
-        title: title.value,
-        description: description.value,
+        title: title.value.trim(),
+        description: description.value.trim(),
         dueDate: dueDate.value,
         module: module.value,
         priority: priority.value,
-        tags: tags.value.split(',')
+        ejercicios: ejercicios.value,
+        horaProgramada: horaProgramada.value.trim(),
+        tags: listaEtiquetas
     }
 
     emit('save', newTask)
@@ -48,8 +63,8 @@ function submitForm() {
 
 <template>
     <form class="task-form" @submit.prevent="submitForm">
-        <h2>Nueva tarea</h2>
-        <p class="form-description">Rellena los datos de tu tarea.</p>
+        <h2>Nueva actividad</h2>
+        <p class="form-description">Define la tarea que vas a realizar para pasar al cronómetro.</p>
 
         <div class="form-grid">
             <div class="form-field">
@@ -61,8 +76,12 @@ function submitForm() {
 
             <div class="form-field">
                 <label for="module">Módulo</label>
-                <input type="text" id="module"
-                    placeholder="Ej. DWEC" v-model="module">
+                <select id="module" v-model="module">
+                    <option value="Desarrollo Web en Entorno Cliente">Desarrollo Web en Entorno Cliente</option>
+                    <option value="Diseño de Interfaces Web">Diseño de Interfaces Web</option>
+                    <option value="Desarrollo Web en Entorno Servidor">Desarrollo Web en Entorno Servidor</option>
+                    <option value="Inglés Técnico">Inglés Técnico</option>
+                </select>
             </div>
 
             <div class="form-field full-width">
@@ -73,8 +92,19 @@ function submitForm() {
             </div>
 
             <div class="form-field">
-                <label for="dueDate">Fecha límite</label>
+                <label for="dueDate">Fecha seleccionada</label>
                 <input type="date" id="dueDate" v-model="dueDate">
+            </div>
+
+            <div class="form-field">
+                <label for="ejercicios">Nº de ejercicios</label>
+                <input type="number" id="ejercicios" min="1" max="50" v-model="ejercicios">
+            </div>
+
+            <div class="form-field">
+                <label for="horaProgramada">Franja horaria</label>
+                <input type="text" id="horaProgramada"
+                    placeholder="Ej. 17:00 - 18:30" v-model="horaProgramada">
             </div>
 
             <div class="form-field">
@@ -95,9 +125,9 @@ function submitForm() {
         </div>
 
         <div class="form-buttons">
-            <button type="submit" class="save-button">Guardar tarea</button>
+            <button type="submit" class="save-button">Guardar y empezar tarea →</button>
             <button type="button" class="cancel-button"
-                @click="emit('cancel')">Cancelar</button>
+                @click="emit('cancel')">← Volver al calendario</button>
         </div>
     </form>
 </template>
@@ -107,8 +137,8 @@ function submitForm() {
     background: white;
     padding: 28px;
     border-radius: 14px;
-    max-width: 650px;
-    margin: 20px auto;
+    max-width: 700px;
+    margin: 0 auto;
     box-shadow: 0 3px 12px rgba(50, 35, 80, 0.08);
 }
 
@@ -176,6 +206,7 @@ function submitForm() {
     display: flex;
     gap: 10px;
     margin-top: 24px;
+    flex-wrap: wrap;
 }
 
 .form-buttons button {
@@ -184,6 +215,7 @@ function submitForm() {
     border-radius: 7px;
     cursor: pointer;
     font-size: 14px;
+    font-weight: 600;
 }
 
 .save-button {
