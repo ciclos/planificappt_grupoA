@@ -11,9 +11,7 @@ const props = defineProps({
 
 const emit = defineEmits(['seleccionar-dia', 'eliminar-tarea'])
 
-let mesActual = new Date().getMonth()
-let anioActual = new Date().getFullYear()
-let diaHoy = new Date().getDate()
+const emit = defineEmits(['seleccionar-dia', 'seleccionar-tarea']);
 
 let diasSemana = [
     "Lunes",
@@ -75,6 +73,10 @@ function pulsarDia(numeroDia) {
 function eliminarTarea(taskId) {
     emit('eliminar-tarea', taskId)
 }
+
+function pulsarTarea(taskId) {
+    emit('seleccionar-tarea', taskId);
+}
 </script>
 
 <template>
@@ -83,9 +85,7 @@ function eliminarTarea(taskId) {
         <div class="calendario-header">
             <div>
                 <h2>Calendario — {{ meses[mesActual] }} {{ anioActual }}</h2>
-                <p class="ayuda-clic">
-                    Haz clic en cualquier día para añadir una actividad
-                </p>
+                <p class="ayuda-clic">Haz clic en cualquier día para añadir una actividad</p>
             </div>
 
             <div class="vista-buttons">
@@ -146,25 +146,11 @@ function eliminarTarea(taskId) {
                         <div
                             v-for="tarea in tareasDelDia(numero)"
                             :key="tarea.id"
-                            class="mini-tarea-fila"
+                            class="mini-tarea"
+                            :class="{ completada: tarea.completed }"
                         >
-                            <span
-                                class="mini-tarea"
-                                :class="{ completada: tarea.completed }"
-                            >
-                                {{ tarea.title }}
-                            </span>
-
-                            <button
-                                class="boton-eliminar"
-                                type="button"
-                                title="Eliminar tarea"
-                                @click.stop="eliminarTarea(tarea.id)"
-                            >
-                                ×
-                            </button>
-                        </div>
-
+                            {{ tarea.title }}
+                        </span>
                     </div>
                 </div>
             </div>
@@ -201,25 +187,11 @@ function eliminarTarea(taskId) {
                         <div
                             v-for="tarea in tareasDelDia(dia)"
                             :key="tarea.id"
-                            class="mini-tarea-fila"
+                            class="mini-tarea"
+                            :class="{ completada: tarea.completed }"
                         >
-                            <span
-                                class="mini-tarea"
-                                :class="{ completada: tarea.completed }"
-                            >
-                                {{ tarea.title }}
-                            </span>
-
-                            <button
-                                class="boton-eliminar"
-                                type="button"
-                                title="Eliminar tarea"
-                                @click.stop="eliminarTarea(tarea.id)"
-                            >
-                                ×
-                            </button>
-                        </div>
-
+                            {{ tarea.title }}
+                        </span>
                     </div>
                 </div>
             </div>
@@ -250,20 +222,9 @@ function eliminarTarea(taskId) {
                         :key="tarea.id"
                         class="tarea-dia-detalle"
                         :class="{ completada: tarea.completed }"
+                        @click.stop="pulsarTarea(tarea.id)"
                     >
-                        <span>
-                            <strong>{{ tarea.title }}</strong>
-                            — {{ tarea.module }}
-                        </span>
-
-                        <button
-                            class="boton-eliminar"
-                            type="button"
-                            title="Eliminar tarea"
-                            @click.stop="eliminarTarea(tarea.id)"
-                        >
-                            ×
-                        </button>
+                        <strong>{{ tarea.title }}</strong> — {{ tarea.module }}
                     </div>
 
                 </div>
@@ -401,34 +362,23 @@ function eliminarTarea(taskId) {
     background: #e9e1f4;
     color: #49366f;
     font-size: 11px;
-    padding: 2px 6px;
+    padding: 3px 6px;
     border-radius: 5px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    font-weight: 600;
+}
+
+.mini-tarea:hover {
+    background: #7051a3;
+    color: white;
 }
 
 .mini-tarea.completada {
     background: #dcfce7;
     color: #166534;
     text-decoration: line-through;
-}
-
-.boton-eliminar {
-    border: none;
-    background: transparent;
-    color: #8b7b9f;
-    cursor: pointer;
-    font-size: 16px;
-    font-weight: bold;
-    padding: 2px 5px;
-    border-radius: 4px;
-    flex-shrink: 0;
-}
-
-.boton-eliminar:hover {
-    background: #fce7f3;
-    color: #be123c;
 }
 
 .tarea-dia-detalle {
@@ -441,6 +391,10 @@ function eliminarTarea(taskId) {
     justify-content: space-between;
     align-items: center;
     gap: 8px;
+}
+
+.tarea-dia-detalle:hover {
+    background: #e9e1f4;
 }
 
 .tarea-dia-detalle.completada {
