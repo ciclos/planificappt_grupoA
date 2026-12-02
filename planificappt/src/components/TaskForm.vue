@@ -77,10 +77,10 @@ function submitForm() {
             <div class="form-field">
                 <label for="module">Módulo</label>
                 <select id="module" v-model="module">
-                    <option value="Desarrollo Web en Entorno Cliente">Desarrollo Web en Entorno Cliente</option>
-                    <option value="Diseño de Interfaces Web">Diseño de Interfaces Web</option>
-                    <option value="Desarrollo Web en Entorno Servidor">Desarrollo Web en Entorno Servidor</option>
-                    <option value="Inglés Técnico">Inglés Técnico</option>
+                    <option value="DWEC">Desarrollo Web en Entorno Cliente</option>
+                    <option value="DIW">Diseño de Interfaces Web</option>
+                    <option value="DWES">Desarrollo Web en Entorno Servidor</option>
+                    <option value="DAW">Despliegue de Aplicaciones Web</option>
                 </select>
             </div>
 
