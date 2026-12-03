@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 const props = defineProps({
     fechaInicial: {
@@ -20,20 +20,47 @@ const tags = ref('')
 const emit = defineEmits(['save', 'cancel'])
 
 const titleError = ref('')
+const dueDateError = ref('')
+const ejerciciosError = ref('')
+
+watch(
+    () => props.fechaInicial,
+    (nuevaFecha) => {
+        if (nuevaFecha) {
+            dueDate.value = nuevaFecha
+        }
+    }
+)
 
 function validateForm() {
+    let valido = true
+
     if (title.value.trim() === '') {
         titleError.value = 'El título es obligatorio.'
-        return false
-    }
-
-    if (title.value.trim().length < 4) {
+        valido = false
+    } else if (title.value.trim().length < 4) {
         titleError.value = 'El título debe contener al menos 4 caracteres.'
-        return false
+        valido = false
+    } else {
+        titleError.value = ''
     }
 
-    titleError.value = ''
-    return true
+    if (!dueDate.value) {
+        dueDateError.value = 'La fecha es obligatoria.'
+        valido = false
+    } else {
+        dueDateError.value = ''
+    }
+
+    const numEjercicios = Number(ejercicios.value)
+    if (!Number.isInteger(numEjercicios) || numEjercicios < 1 || numEjercicios > 50) {
+        ejerciciosError.value = 'Introduce un número entero entre 1 y 50.'
+        valido = false
+    } else {
+        ejerciciosError.value = ''
+    }
+
+    return valido
 }
 
 function submitForm() {
@@ -77,10 +104,10 @@ function submitForm() {
             <div class="form-field">
                 <label for="module">Módulo</label>
                 <select id="module" v-model="module">
-                    <option value="DWEC">Desarrollo Web en Entorno Cliente</option>
-                    <option value="DIW">Diseño de Interfaces Web</option>
-                    <option value="DWES">Desarrollo Web en Entorno Servidor</option>
-                    <option value="DAW">Despliegue de Aplicaciones Web</option>
+                    <option value="Desarrollo Web en Entorno Cliente">Desarrollo Web en Entorno Cliente</option>
+                    <option value="Diseño de Interfaces Web">Diseño de Interfaces Web</option>
+                    <option value="Desarrollo Web en Entorno Servidor">Desarrollo Web en Entorno Servidor</option>
+                    <option value="Despliegue de Aplicaciones Web">Despliegue de Aplicaciones Web</option>
                 </select>
             </div>
 
@@ -94,11 +121,13 @@ function submitForm() {
             <div class="form-field">
                 <label for="dueDate">Fecha seleccionada</label>
                 <input type="date" id="dueDate" v-model="dueDate">
+                <span v-if="dueDateError" class="error">{{ dueDateError }}</span>
             </div>
 
             <div class="form-field">
                 <label for="ejercicios">Nº de ejercicios</label>
-                <input type="number" id="ejercicios" min="1" max="50" v-model="ejercicios">
+                <input type="number" id="ejercicios" min="1" max="50" v-model.number="ejercicios">
+                <span v-if="ejerciciosError" class="error">{{ ejerciciosError }}</span>
             </div>
 
             <div class="form-field">

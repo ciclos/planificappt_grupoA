@@ -1,23 +1,24 @@
 
-require('dotenv').config()
+const path = require('path')
+require('dotenv').config({ path: path.join(__dirname, '.env') })
 
 const express = require('express')
 const cors = require('cors')
 const mysql = require('mysql2/promise')
 
 const app = express()
-const PORT = 3000
+const PORT = Number(process.env.PORT) || 3000
 
 app.use(cors())
 app.use(express.json())
 
 // Conexión con MySQL
 const db = mysql.createPool({
-    host: 'localhost',
-    port: 3306,
+    host: process.env.MYSQL_HOST || 'localhost',
+    port: Number(process.env.MYSQL_PORT) || 3306,
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
-    database: 'planificappt',
+    database: process.env.MYSQL_DATABASE || 'planificappt',
     allowPublicKeyRetrieval: true,
     dateStrings: true
 })
@@ -62,7 +63,7 @@ app.get('/mistareas', async (req, res) => {
             FROM tareas t
             LEFT JOIN modulos m
                 ON t.id_modulo = m.id_modulo
-            JOIN prioridades p
+            LEFT JOIN prioridades p
                 ON t.id_prioridad = p.id_prioridad
             LEFT JOIN tarea_etiqueta te
                 ON t.id_tarea = te.id_tarea
@@ -121,15 +122,41 @@ app.post('/mistareas', async (req, res) => {
     } = req.body
 
     // Preparar los valores predeterminados
-    const numeroEjercicios = Number(ejercicios) || 1
-    const hora = horaProgramada || 'Sesión actual'
+    const numeroEjercicios =
+        ejercicios === undefined || ejercicios === null || ejercicios === ''
+            ? 1
+            : Number(ejercicios)
+
+    if (!Number.isInteger(numeroEjercicios) || numeroEjercicios < 1) {
+        return res.status(400).json({
+            error: 'El número de ejercicios debe ser un entero positivo'
+        })
+    }
+
+    const hora =
+        typeof horaProgramada === 'string' && horaProgramada.trim()
+            ? horaProgramada.trim()
+            : 'Sesión actual'
 
     // Comprobar los campos obligatorios
-    if (typeof title !== 'string' || !title.trim() || !priority) {
+    if (typeof title !== 'string' || !title.trim() || typeof priority !== 'string' || !priority.trim()) {
         return res.status(400).json({
             error: 'El título y la prioridad son obligatorios'
         })
     }
+
+    let fechaLimite = null
+    if (dueDate !== undefined && dueDate !== null && dueDate !== '') {
+        if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate.trim())) {
+            return res.status(400).json({
+                error: 'La fecha límite debe tener el formato YYYY-MM-DD'
+            })
+        }
+        fechaLimite = dueDate.trim()
+    }
+
+    const moduloNombre = typeof module === 'string' ? module.trim() : ''
+    const prioridadNombre = priority.trim()
 
     let connection
 
@@ -140,10 +167,10 @@ app.post('/mistareas', async (req, res) => {
         // Buscar el ID del módulo
         let idModulo = null
 
-        if (module) {
+        if (moduloNombre) {
             const [modulos] = await connection.query(
                 'SELECT id_modulo FROM modulos WHERE nombre = ?',
-                [module]
+                [moduloNombre]
             )
 
             if (modulos.length === 0) {
@@ -160,7 +187,7 @@ app.post('/mistareas', async (req, res) => {
         // Buscar el ID de la prioridad
         const [prioridades] = await connection.query(
             'SELECT id_prioridad FROM prioridades WHERE nombre = ?',
-            [priority]
+            [prioridadNombre]
         )
 
         if (prioridades.length === 0) {
@@ -180,8 +207,8 @@ app.post('/mistareas', async (req, res) => {
             VALUES (?, ?, ?, FALSE, ?, ?, ?, ?)`,
             [
                 title.trim(),
-                description || null,
-                dueDate || null,
+                typeof description === 'string' && description.trim() ? description.trim() : null,
+                fechaLimite,
                 numeroEjercicios,
                 hora,
                 idModulo,
@@ -245,6 +272,8 @@ app.post('/mistareas', async (req, res) => {
 
 // DELETE: eliminar una tarea
 app.delete('/mistareas/:id', async (req, res) => {
+    let connection
+
     try {
         const id = Number(req.params.id)
 
@@ -254,27 +283,41 @@ app.delete('/mistareas/:id', async (req, res) => {
             })
         }
 
-        const [resultado] = await db.query(
+        connection = await db.getConnection()
+        await connection.beginTransaction()
+
+        await connection.query(
+            'DELETE FROM tarea_etiqueta WHERE id_tarea = ?',
+            [id]
+        )
+
+        const [resultado] = await connection.query(
             'DELETE FROM tareas WHERE id_tarea = ?',
             [id]
         )
 
         if (resultado.affectedRows === 0) {
+            await connection.rollback()
             return res.status(404).json({
                 error: 'No se encontró la tarea'
             })
         }
+
+        await connection.commit()
 
         res.json({
             mensaje: 'Tarea eliminada correctamente'
         })
 
     } catch (error) {
+        if (connection) await connection.rollback()
         console.error(error)
 
         res.status(500).json({
             error: 'Error al eliminar la tarea'
         })
+    } finally {
+        if (connection) connection.release()
     }
 })
 
