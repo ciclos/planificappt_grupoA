@@ -1,4 +1,3 @@
-
 <script setup>
 import { ref } from 'vue'
 
@@ -9,11 +8,16 @@ const props = defineProps({
     }
 })
 
-const emit = defineEmits(['seleccionar-dia', 'eliminar-tarea'])
+// 1. Unificado en un único defineEmits
+const emit = defineEmits(['seleccionar-dia', 'eliminar-tarea', 'seleccionar-tarea'])
 
-const emit = defineEmits(['seleccionar-dia', 'seleccionar-tarea']);
+// 2. Inicialización de las variables de fecha actuales
+const hoy = new Date()
+const anioActual = hoy.getFullYear()
+const mesActual = hoy.getMonth()
+const diaHoy = hoy.getDate()
 
-let diasSemana = [
+const diasSemana = [
     "Lunes",
     "Martes",
     "Miércoles",
@@ -23,51 +27,62 @@ let diasSemana = [
     "Domingo"
 ]
 
-let meses = [
+const meses = [
     "Enero", "Febrero", "Marzo",
     "Abril", "Mayo", "Junio",
     "Julio", "Agosto", "Septiembre",
     "Octubre", "Noviembre", "Diciembre"
 ]
 
-let diasTotales = new Date(anioActual, mesActual + 1, 0).getDate()
+const diasTotales = new Date(anioActual, mesActual + 1, 0).getDate()
 
 let primerDia = new Date(anioActual, mesActual, 1).getDay()
-if (primerDia == 0) {
+if (primerDia === 0) {
     primerDia = 7
 }
 
 const vista = ref('mes')
 
-let diaSemana = new Date().getDay()
+const diaSemana = hoy.getDay()
 let inicioSemana = diaHoy - diaSemana + 1
-
 if (diaSemana === 0) {
     inicioSemana = diaHoy - 6
 }
 
-let diasEstaSemana = []
-
+// 4. Guardamos objetos Date completos para evitar errores cuando la semana cambia de mes/año
+const diasEstaSemana = []
 for (let i = 0; i < 7; i++) {
-    let fecha = new Date(anioActual, mesActual, inicioSemana + i).getDate()
-    diasEstaSemana.push(fecha)
+    diasEstaSemana.push(new Date(anioActual, mesActual, inicioSemana + i))
 }
 
-function obtenerFechaISO(numeroDia) {
-    const mesFormateado = String(mesActual + 1).padStart(2, '0')
-    const diaFormateado = String(numeroDia).padStart(2, '0')
+// Acepta tanto un número de día del mes actual como un objeto Date completo
+function obtenerFechaISO(fechaODia) {
+    const fecha = fechaODia instanceof Date
+        ? fechaODia
+        : new Date(anioActual, mesActual, fechaODia)
 
-    return `${anioActual}-${mesFormateado}-${diaFormateado}`
+    const anio = fecha.getFullYear()
+    const mesFormateado = String(fecha.getMonth() + 1).padStart(2, '0')
+    const diaFormateado = String(fecha.getDate()).padStart(2, '0')
+
+    return `${anio}-${mesFormateado}-${diaFormateado}`
 }
 
-function tareasDelDia(numeroDia) {
-    const fechaBuscada = obtenerFechaISO(numeroDia)
+function esHoy(fecha) {
+    return (
+        fecha.getDate() === diaHoy &&
+        fecha.getMonth() === mesActual &&
+        fecha.getFullYear() === anioActual
+    )
+}
 
+function tareasDelDia(fechaODia) {
+    const fechaBuscada = obtenerFechaISO(fechaODia)
     return props.tasks.filter(t => t.dueDate === fechaBuscada)
 }
 
-function pulsarDia(numeroDia) {
-    emit('seleccionar-dia', obtenerFechaISO(numeroDia))
+function pulsarDia(fechaODia) {
+    emit('seleccionar-dia', obtenerFechaISO(fechaODia))
 }
 
 function eliminarTarea(taskId) {
@@ -75,7 +90,7 @@ function eliminarTarea(taskId) {
 }
 
 function pulsarTarea(taskId) {
-    emit('seleccionar-tarea', taskId);
+    emit('seleccionar-tarea', taskId)
 }
 </script>
 
@@ -136,21 +151,22 @@ function pulsarTarea(taskId) {
                 >
                     <span
                         class="numero-dia"
-                        :class="diaHoy === numero ? 'dia-hoy' : ''"
+                        :class="{ 'dia-hoy': diaHoy === numero }"
                     >
                         {{ numero }}
                     </span>
 
                     <div class="lista-mini-tareas">
-
+                        <!-- 3. Corregido cierre </div> en lugar de </span> -->
                         <div
                             v-for="tarea in tareasDelDia(numero)"
                             :key="tarea.id"
                             class="mini-tarea"
                             :class="{ completada: tarea.completed }"
+                            @click.stop="pulsarTarea(tarea.id)"
                         >
                             {{ tarea.title }}
-                        </span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -171,27 +187,28 @@ function pulsarTarea(taskId) {
 
                 <div
                     class="dias dias-semana-alto"
-                    v-for="dia in diasEstaSemana"
-                    :key="dia"
-                    @click="pulsarDia(dia)"
+                    v-for="fecha in diasEstaSemana"
+                    :key="fecha.toISOString()"
+                    @click="pulsarDia(fecha)"
                 >
                     <span
                         class="numero-dia"
-                        :class="diaHoy === dia ? 'dia-hoy' : ''"
+                        :class="{ 'dia-hoy': esHoy(fecha) }"
                     >
-                        {{ dia }}
+                        {{ fecha.getDate() }}
                     </span>
 
                     <div class="lista-mini-tareas">
-
+                        <!-- 3. Corregido cierre </div> en lugar de </span> -->
                         <div
-                            v-for="tarea in tareasDelDia(dia)"
+                            v-for="tarea in tareasDelDia(fecha)"
                             :key="tarea.id"
                             class="mini-tarea"
                             :class="{ completada: tarea.completed }"
+                            @click.stop="pulsarTarea(tarea.id)"
                         >
                             {{ tarea.title }}
-                        </span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -224,7 +241,10 @@ function pulsarTarea(taskId) {
                         :class="{ completada: tarea.completed }"
                         @click.stop="pulsarTarea(tarea.id)"
                     >
-                        <strong>{{ tarea.title }}</strong> — {{ tarea.module }}
+                        <span>
+                            <strong>{{ tarea.title }}</strong>
+                            <template v-if="tarea.module"> — {{ tarea.module }}</template>
+                        </span>
                     </div>
 
                 </div>
@@ -347,13 +367,6 @@ function pulsarTarea(taskId) {
     display: flex;
     flex-direction: column;
     gap: 3px;
-}
-
-.mini-tarea-fila {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    min-width: 0;
 }
 
 .mini-tarea {

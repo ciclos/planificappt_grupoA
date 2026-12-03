@@ -6,6 +6,18 @@
 
 ## To Do
 
+#### Registro de categorías de tags
+<!-- id: task-1792406299909-16 -->
+Como estudiante quiero crear y gestionar categorías mediante etiquetas para clasificar mis tareas según el módulo o tipo de actividad.
+- [ ] Interfaz para la gestión y selección de etiquetas
+- [ ] Creación de la tabla de etiquetas en la BDD
+- [ ] Operaciones para guardar y asocial etiquetas a la tarea en la BDD
+<!-- workload: easy -->
+
+## In Progress
+
+## Done
+
 #### Registro de tarea
 <!-- id: task-1792405643479-0 -->
 Como estudiante quiero que el sistema me estime las tareas para saber cuánto tiempo voy a tardar en hacerlas y poder organizarme mejor.
@@ -28,14 +40,6 @@ Como estudiante quiero contar con una maquetación base común (cabecera, pie y 
 <!-- priority: high -->
 <!-- assignee: Mars -->
 
-#### Registro de categorías de tags
-<!-- id: task-1792406299909-16 -->
-Como estudiante quiero crear y gestionar categorías mediante etiquetas para clasificar mis tareas según el módulo o tipo de actividad.
-- [ ] Interfaz para la gestión y selección de etiquetas
-- [ ] Creación de la tabla de etiquetas en la BDD
-- [ ] Operaciones para guardar y asocial etiquetas a la tarea en la BDD
-<!-- workload: easy -->
-
 #### Visualización del calendario
 <!-- id: task-1792406364350-39 -->
 Como estudiante quiero visualizar mis tareas distribuidas temporalmente en un calendario para gestionar mi tiempo diario y semanal de un vistazo.
@@ -48,17 +52,13 @@ Como estudiante quiero visualizar mis tareas distribuidas temporalmente en un ca
 <!-- workload: hard -->
 <!-- assignee: Elena -->
 
-## In Progress
-
 #### Estimación de las tareas
 <!-- id: task-1792406309837-26 -->
 Como estudiante quiero que el sistema me sugiera o calcule el tiempo estimado de realización de una tarea según mi experiencia previa o la de mis compañeros para planificarme de forma realista.
 - [x] Estrucutra de Datos (formulario + mostrar datos)
-- [ ] Logica del cronometro (Inicio de tarea + fin de tarea)
-- [ ] Calculo de la media estimada por ejercicio
+- [x] Logica del cronometro (Inicio de tarea + fin de tarea)
+- [x] Calculo de la media estimada por ejercicio
 - [ ] Exportar los datos a documento json de forma temporal
 <!-- priority: high -->
 <!-- workload: hard -->
 <!-- assignee: Paloma -->
-
-## Done
