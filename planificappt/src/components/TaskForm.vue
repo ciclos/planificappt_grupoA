@@ -11,7 +11,7 @@ const props = defineProps({
 const title = ref('')
 const description = ref('')
 const dueDate = ref(props.fechaInicial)
-const module = ref('Desarrollo Web en Entorno Cliente')
+const module = ref('DWEC')
 const priority = ref('media')
 const ejercicios = ref(1)
 const horaProgramada = ref('')
@@ -64,9 +64,7 @@ function validateForm() {
 }
 
 function submitForm() {
-    if (!validateForm()) {
-        return
-    }
+    if (!validateForm()) return
 
     const listaEtiquetas = tags.value
         .split(',')
@@ -79,8 +77,8 @@ function submitForm() {
         dueDate: dueDate.value,
         module: module.value,
         priority: priority.value,
-        ejercicios: ejercicios.value,
-        horaProgramada: horaProgramada.value.trim(),
+        ejercicios: Number(ejercicios.value),
+        horaProgramada: horaProgramada.value.trim() || 'Sesión actual',
         tags: listaEtiquetas
     }
 
@@ -96,44 +94,60 @@ function submitForm() {
         <div class="form-grid">
             <div class="form-field">
                 <label for="title">Título</label>
-                <input type="text" id="title"
-                    placeholder="Nombre de la tarea" v-model="title">
+                <input
+                    id="title"
+                    v-model="title"
+                    type="text"
+                    placeholder="Nombre de la tarea"
+                >
                 <span v-if="titleError" class="error">{{ titleError }}</span>
             </div>
 
             <div class="form-field">
                 <label for="module">Módulo</label>
                 <select id="module" v-model="module">
-                    <option value="Desarrollo Web en Entorno Cliente">Desarrollo Web en Entorno Cliente</option>
-                    <option value="Diseño de Interfaces Web">Diseño de Interfaces Web</option>
-                    <option value="Desarrollo Web en Entorno Servidor">Desarrollo Web en Entorno Servidor</option>
-                    <option value="Despliegue de Aplicaciones Web">Despliegue de Aplicaciones Web</option>
+                    <option value="DWEC">Desarrollo Web en Entorno Cliente</option>
+                    <option value="DIW">Diseño de Interfaces Web</option>
+                    <option value="DWES">Desarrollo Web en Entorno Servidor</option>
+                    <option value="DAW">Despliegue de Aplicaciones Web</option>
                 </select>
             </div>
 
             <div class="form-field full-width">
                 <label for="description">Descripción</label>
-                <textarea id="description"
+                <textarea
+                    id="description"
+                    v-model="description"
                     placeholder="Describe la tarea..."
-                    v-model="description"></textarea>
+                ></textarea>
             </div>
 
             <div class="form-field">
                 <label for="dueDate">Fecha seleccionada</label>
-                <input type="date" id="dueDate" v-model="dueDate">
+                <input id="dueDate" v-model="dueDate" type="date">
                 <span v-if="dueDateError" class="error">{{ dueDateError }}</span>
             </div>
 
             <div class="form-field">
                 <label for="ejercicios">Nº de ejercicios</label>
-                <input type="number" id="ejercicios" min="1" max="50" v-model.number="ejercicios">
+                <input
+                    id="ejercicios"
+                    v-model.number="ejercicios"
+                    type="number"
+                    min="1"
+                    max="50"
+                >
                 <span v-if="ejerciciosError" class="error">{{ ejerciciosError }}</span>
             </div>
 
             <div class="form-field">
                 <label for="horaProgramada">Franja horaria</label>
-                <input type="text" id="horaProgramada"
-                    placeholder="Ej. 17:00 - 18:30" v-model="horaProgramada">
+                <input
+                    id="horaProgramada"
+                    v-model="horaProgramada"
+                    type="text"
+                    placeholder="Ej. 17:00 - 18:30"
+                >
             </div>
 
             <div class="form-field">
@@ -147,16 +161,20 @@ function submitForm() {
 
             <div class="form-field full-width">
                 <label for="tags">Etiquetas</label>
-                <input type="text" id="tags"
+                <input
+                    id="tags"
+                    v-model="tags"
+                    type="text"
                     placeholder="Práctica, Estudio..."
-                    v-model="tags">
+                >
             </div>
         </div>
 
         <div class="form-buttons">
             <button type="submit" class="save-button">Guardar y empezar tarea →</button>
-            <button type="button" class="cancel-button"
-                @click="emit('cancel')">← Volver al calendario</button>
+            <button type="button" class="cancel-button" @click="emit('cancel')">
+                ← Volver al calendario
+            </button>
         </div>
     </form>
 </template>

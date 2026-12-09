@@ -304,7 +304,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
             </div>
         </header>
 
-        <main v-if="vistaActiva === 'sesion' && tareaActual" class="window-body">
+        <section v-if="vistaActiva === 'sesion' && tareaActual" class="window-body">
             <!-- Selector de actividad -->
             <div class="task-selector-bar">
                 <label class="selector-label">Actividad seleccionada (puedes cambiar entre tareas cuando quieras):</label>
@@ -467,19 +467,19 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                 <textarea v-model="notasSesion" rows="2" class="notes-textarea"
                     placeholder="Anota por qué ejercicio te quedas o qué queda pendiente para mañana..."></textarea>
             </section>
-        </main>
+        </section>
 
         <!-- SIN TAREAS -->
-        <main v-else-if="vistaActiva === 'sesion'" class="window-body">
+        <section v-else-if="vistaActiva === 'sesion'" class="window-body">
             <div class="empty-state">
                 <h4>No hay actividades disponibles</h4>
                 <p>Selecciona un día en el calendario para crear una nueva actividad.</p>
                 <button class="btn-primary-sm" @click="emit('volver')">Volver al Calendario</button>
             </div>
-        </main>
+        </section>
 
         <!-- HISTORIAL DE SESIONES -->
-        <main v-else-if="vistaActiva === 'historial'" class="window-body">
+        <section v-else-if="vistaActiva === 'historial'" class="window-body">
             <div class="history-view-card">
                 <div>
                     <h3 class="view-heading">Registro de Sesiones Guardadas</h3>
@@ -527,10 +527,10 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                     </table>
                 </div>
             </div>
-        </main>
+        </section>
 
         <!-- MÉTRICAS -->
-        <main v-else-if="vistaActiva === 'estadisticas'" class="window-body">
+        <section v-else-if="vistaActiva === 'estadisticas'" class="window-body">
             <div class="metrics-container">
                 <h3 class="view-heading">Resumen de Tiempos y Estimaciones</h3>
                 <p class="view-subheading">Datos acumulados a partir de todas tus sesiones.</p>
@@ -584,7 +584,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                     </div>
                 </div>
             </div>
-        </main>
+        </section>
 
         <!-- MODAL DE SESIÓN GUARDADA -->
         <div v-if="mostrarModal && ultimaTareaGuardada" class="modal-backdrop">
