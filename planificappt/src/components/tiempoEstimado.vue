@@ -16,7 +16,14 @@ const props = defineProps({
     }
 })
 
-const emit = defineEmits(['guardar-progreso', 'completar-tarea', 'registrar-sesion', 'volver'])
+// Nuevos eventos limpios para conectar con App.vue y MySQL
+const emit = defineEmits([
+    'iniciar-tarea',
+    'finalizar-tarea',
+    'cancelar-inicio',
+    'registrar-sesion',
+    'volver'
+])
 
 const asignaturasInfo = {
     'Desarrollo Web en Entorno Cliente': { icon: '⚡', color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.12)' },
@@ -41,146 +48,127 @@ const vistaActiva = ref('sesion')
 
 const tareaActual = computed(() => {
     if (props.tasks.length === 0) return null
-    return props.tasks.find(t => t.id === tareaSeleccionadaId.value) || props.tasks[0]
+    return props.tasks.find(t => String(t.id) === String(tareaSeleccionadaId.value)) || props.tasks[0]
 })
 
-// Al cambiar de actividad, cargamos los ejercicios que ya llevaba hechos esa tarea
-const ejerciciosHechos = ref(tareaActual.value ? (tareaActual.value.ejerciciosHechos ?? 0) : 0)
+// Estado derivado directamente de los campos de la tarea (fecha_inicio / fecha_fin / completed)
+const estadoTareaActual = computed(() => {
+    if (!tareaActual.value) return 'pendiente'
+    if (tareaActual.value.completed || tareaActual.value.fecha_fin) return 'completada'
+    if (tareaActual.value.fecha_inicio) return 'en_curso'
+    return 'pendiente'
+})
 
 watch(
     () => props.tareaInicialId,
     (nuevoId) => {
-        if (!enCurso.value && nuevoId !== null) {
+        if (nuevoId !== null) {
             tareaSeleccionadaId.value = nuevoId
         }
     }
 )
 
-watch(
-    tareaActual,
-    (nuevaTarea) => {
-        if (!enCurso.value) {
-            ejerciciosHechos.value = nuevaTarea ? (nuevaTarea.ejerciciosHechos ?? 0) : 0
-        }
-    }
-)
-
+// Ya NO bloquea el cambio de tarea en ningún momento
 function cambiarTarea(nuevoId) {
-    if (enCurso.value) {
-        alert('Pausa o guarda tu sesión actual antes de cambiar de actividad.')
-        return
-    }
     const siguiente = props.tasks.find(t => String(t.id) === String(nuevoId))
     tareaSeleccionadaId.value = siguiente ? siguiente.id : nuevoId
-    ejerciciosHechos.value = siguiente ? (siguiente.ejerciciosHechos ?? 0) : 0
     notasSesion.value = ''
+    dificultad.value = 'normal'
 }
 
-// SUBTAREA 2
-const enCurso = ref(false)
-const horaInicio = ref(null)
-const horaInicioTexto = ref('')
-const ejerciciosInicioSesion = ref(0) // Para saber cuántos hizo concretamente hoy
+// Formatea fechas ISO o MySQL (YYYY-MM-DD HH:mm:ss) a texto legible
+function formatearFechaHora(fechaRaw) {
+    if (!fechaRaw) return '--/-- --:--'
+    const d = new Date(fechaRaw)
+    if (isNaN(d.getTime())) return String(fechaRaw)
+    return d.toLocaleString('es-ES', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+    })
+}
 
-const porcentajeProgreso = computed(() => {
-    if (!tareaActual.value || tareaActual.value.ejercicios <= 0) return 0
-    return Math.min(100, Math.round(((ejerciciosHechos.value || 0) / tareaActual.value.ejercicios) * 100))
-})
-
-function formatearSegundos(totalSeg) {
+// Formatea segundos totales a días, horas, minutos o segundos
+function formatearDuracion(totalSeg) {
     if (!totalSeg || totalSeg <= 0) return '0s'
-    const min = Math.floor(totalSeg / 60)
-    const seg = totalSeg % 60
-    return min > 0 ? `${min}m ${seg}s` : `${seg}s`
+    if (totalSeg < 60) return `${totalSeg}s`
+
+    const dias = Math.floor(totalSeg / 86400)
+    const horas = Math.floor((totalSeg % 86400) / 3600)
+    const min = Math.floor((totalSeg % 3600) / 60)
+
+    const partes = []
+    if (dias > 0) partes.push(`${dias}d`)
+    if (horas > 0) partes.push(`${horas}h`)
+    if (min > 0) partes.push(`${min}m`)
+
+    return partes.join(' ') || '1m'
 }
 
+// 1. INICIAR TAREA: Guarda fecha_inicio en la tarea y avisa al padre (MySQL)
 function iniciarTarea() {
-    if (!tareaActual.value || tareaActual.value.completed) return
-    const ahora = new Date()
-    const hechosActuales = tareaActual.value.ejerciciosHechos ?? 0
-    horaInicio.value = ahora
-    horaInicioTexto.value = ahora.toLocaleTimeString()
-    // Partimos desde los ejercicios que ya tenía guardados de sesiones anteriores
-    ejerciciosHechos.value = hechosActuales
-    ejerciciosInicioSesion.value = hechosActuales
-    enCurso.value = true
+    if (!tareaActual.value || estadoTareaActual.value === 'completada') return
+
+    const ahoraISO = new Date().toISOString()
+
+    // Actualización optimista local para reflejar el cambio al instante
+    tareaActual.value.fecha_inicio = ahoraISO
+
+    emit('iniciar-tarea', {
+        taskId: tareaActual.value.id,
+        fecha_inicio: ahoraISO
+    })
 }
 
-function cancelarSesion() {
-    if (confirm('¿Deseas cancelar esta sesión? Se mantendrán los ejercicios guardados anteriormente.')) {
-        enCurso.value = false
-        horaInicio.value = null
-        horaInicioTexto.value = ''
-        ejerciciosHechos.value = tareaActual.value ? (tareaActual.value.ejerciciosHechos ?? 0) : 0
-        notasSesion.value = ''
+// 2. DESCARTAR INICIO: Por si el usuario pulsó Iniciar por error
+function cancelarInicio() {
+    if (!tareaActual.value) return
+    if (confirm('¿Deseas restablecer esta tarea a pendiente y borrar su fecha de inicio?')) {
+        tareaActual.value.fecha_inicio = null
+        emit('cancelar-inicio', {
+            taskId: tareaActual.value.id
+        })
     }
 }
 
-function sumarEjercicio() {
-    if (tareaActual.value && ejerciciosHechos.value < tareaActual.value.ejercicios) {
-        ejerciciosHechos.value++
-    }
-}
-
-function restarEjercicio() {
-    // No dejamos bajar por debajo de los que ya estaban hechos antes de empezar hoy
-    if (ejerciciosHechos.value > ejerciciosInicioSesion.value) {
-        ejerciciosHechos.value--
-    }
-}
-
-// SUBTAREA 3: Guardar sesión parcial (para seguir otro día) o finalizar
+// 3. FINALIZAR TAREA: Guarda fecha_fin, calcula la diferencia real y registra en historial
 const notasSesion = ref('')
 const dificultad = ref('normal')
 const mostrarModal = ref(false)
 const ultimaTareaGuardada = ref(null)
 
-function guardarAvanceParcial() {
-    if (!horaInicio.value || !tareaActual.value) return
+function finalizarTarea() {
+    if (!tareaActual.value || !tareaActual.value.fecha_inicio) return
 
-    const horaFin = new Date()
-    const horaFinTexto = horaFin.toLocaleTimeString()
-    const inicioTexto = horaInicioTexto.value
-    const segundosSesion = Math.max(1, Math.round((horaFin - horaInicio.value) / 1000))
-    const hechosEnEstaSesion = Math.max(0, ejerciciosHechos.value - ejerciciosInicioSesion.value)
+    const inicio = new Date(tareaActual.value.fecha_inicio)
+    const fin = new Date()
+    const finISO = fin.toISOString()
 
-    // Si ya completó todos los ejercicios (ej: 20 de 20), finalizamos del todo
-    const esCompleta = ejerciciosHechos.value >= tareaActual.value.ejercicios
+    // Diferencia total transcurrida en segundos (incluye horas/días entre medias)
+    const segundosTotales = Math.max(1, Math.round((fin - inicio) / 1000))
+    const duracionLegible = formatearDuracion(segundosTotales)
 
-    if (esCompleta) {
-        emit('completar-tarea', {
-            taskId: tareaActual.value.id,
-            ejerciciosHechos: ejerciciosHechos.value,
-            segundosSesion: segundosSesion
-        })
-    } else {
-        emit('guardar-progreso', {
-            taskId: tareaActual.value.id,
-            ejerciciosHechos: ejerciciosHechos.value,
-            segundosSesion: segundosSesion
-        })
-    }
+    // Actualización optimista local
+    tareaActual.value.fecha_fin = finISO
+    tareaActual.value.tiempo_tardado_segundos = segundosTotales
+    tareaActual.value.completed = true
 
-    enCurso.value = false
-    horaInicio.value = null
-    horaInicioTexto.value = ''
-
-    const mediaSeg = hechosEnEstaSesion > 0 ? (segundosSesion / hechosEnEstaSesion).toFixed(1) : null
-    const mediaMin = mediaSeg !== null ? (Number(mediaSeg) / 60).toFixed(2) : null
+    emit('finalizar-tarea', {
+        taskId: tareaActual.value.id,
+        fecha_fin: finISO,
+        tiempo_tardado_segundos: segundosTotales
+    })
 
     const registro = {
         id: Date.now(),
         tareaOriginalId: tareaActual.value.id,
         titulo: tareaActual.value.title,
         asignatura: normalizarModulo(tareaActual.value.module),
-        ejerciciosSesion: hechosEnEstaSesion,
-        progresoTotal: `${ejerciciosHechos.value}/${tareaActual.value.ejercicios}`,
-        esCompleta: esCompleta,
-        tramoHorario: `${inicioTexto || 'Sesión'} - ${horaFinTexto}`,
-        tiempoTotalSegundos: segundosSesion,
-        tiempoTotalFormateado: formatearSegundos(segundosSesion),
-        mediaSeg: mediaSeg,
-        mediaMin: mediaMin,
+        tipo: tareaActual.value.tipo || tareaActual.value.tag || 'Actividad',
+        tramoFechas: `${formatearFechaHora(tareaActual.value.fecha_inicio)} → ${formatearFechaHora(finISO)}`,
+        tiempoTotalSegundos: segundosTotales,
+        tiempoTotalFormateado: duracionLegible,
         notas: notasSesion.value,
         dificultad: dificultad.value
     }
@@ -188,6 +176,7 @@ function guardarAvanceParcial() {
     emit('registrar-sesion', registro)
     ultimaTareaGuardada.value = registro
     notasSesion.value = ''
+    dificultad.value = 'normal'
     mostrarModal.value = true
 }
 
@@ -195,90 +184,83 @@ function cerrarModal() {
     mostrarModal.value = false
 }
 
-// SUBTAREA 4
+// Historial recibido desde App.vue
 const historialTareas = computed(() => props.historial)
 
-// SUBTAREA 5
+// Aprendizaje por asignatura (y tipo de actividad si coincide)
 const estimacionAsignatura = computed(() => {
     if (!tareaActual.value) return null
     const moduloActual = normalizarModulo(tareaActual.value.module)
-    let totalSeg = 0
-    let totalEjer = 0
+    const tipoActual = tareaActual.value.tipo || tareaActual.value.tag || null
 
-    for (const item of historialTareas.value) {
-        if (normalizarModulo(item.asignatura) === moduloActual && item.ejerciciosSesion > 0) {
-            totalSeg += item.tiempoTotalSegundos
-            totalEjer += item.ejerciciosSesion
-        }
-    }
-
-    if (totalEjer === 0) return null
-
-    const ejerciciosRestantes = Math.max(
-        0,
-        tareaActual.value.ejercicios - (tareaActual.value.ejerciciosHechos ?? 0)
+    const deMismaAsignatura = historialTareas.value.filter(
+        item => normalizarModulo(item.asignatura) === moduloActual && item.tiempoTotalSegundos > 0
     )
-    const mediaSeg = Math.round(totalSeg / totalEjer)
-    const estimacionMin = Math.round((mediaSeg * ejerciciosRestantes) / 60)
+
+    if (deMismaAsignatura.length === 0) return null
+
+    // Si hay tareas previas del mismo tipo dentro de la asignatura, priorizamos esas
+    const deMismoTipo = tipoActual
+        ? deMismaAsignatura.filter(item => item.tipo === tipoActual)
+        : []
+
+    const muestra = deMismoTipo.length > 0 ? deMismoTipo : deMismaAsignatura
+    const totalSeg = muestra.reduce((acc, item) => acc + item.tiempoTotalSegundos, 0)
+    const mediaSeg = Math.round(totalSeg / muestra.length)
 
     return {
-        mediaTexto: `${mediaSeg}s`,
-        restantes: ejerciciosRestantes,
-        estimacionMin: estimacionMin
+        cantidadPrevias: muestra.length,
+        esPorTipo: deMismoTipo.length > 0,
+        tipoNombre: tipoActual,
+        estimacionTexto: formatearDuracion(mediaSeg)
     }
 })
 
+// Resumen global para pestaña Métricas
 const resumenMetricas = computed(() => {
     if (historialTareas.value.length === 0) return null
 
-    let segTotales = 0
-    let ejerTotales = 0
-
-    for (const item of historialTareas.value) {
-        segTotales += item.tiempoTotalSegundos
-        ejerTotales += item.ejerciciosSesion
-    }
-
-    const mediaGlobalMin = ejerTotales > 0 ? (segTotales / ejerTotales / 60).toFixed(1) : '0.0'
+    const segTotales = historialTareas.value.reduce((acc, item) => acc + (item.tiempoTotalSegundos || 0), 0)
+    const mediaGlobalSeg = Math.round(segTotales / historialTareas.value.length)
+    const enCursoCount = props.tasks.filter(t => t.fecha_inicio && !t.completed && !t.fecha_fin).length
 
     return {
-        totalSesiones: historialTareas.value.length,
-        ejerciciosTotales: ejerTotales,
-        tiempoTexto: formatearSegundos(segTotales),
-        mediaGlobalMin: mediaGlobalMin
+        totalCompletadas: historialTareas.value.length,
+        enCurso: enCursoCount,
+        tiempoTexto: formatearDuracion(segTotales),
+        mediaGlobalTexto: formatearDuracion(mediaGlobalSeg)
     }
 })
 
 function obtenerDatosAsignatura(nombreAsignatura) {
-    let sesiones = 0
-    let seg = 0
-    let ejer = 0
+    const filtradas = historialTareas.value.filter(
+        item => normalizarModulo(item.asignatura) === nombreAsignatura && item.tiempoTotalSegundos > 0
+    )
 
-    for (const item of historialTareas.value) {
-        if (normalizarModulo(item.asignatura) === nombreAsignatura) {
-            sesiones++
-            seg += item.tiempoTotalSegundos
-            ejer += item.ejerciciosSesion
-        }
+    if (filtradas.length === 0) return { hechas: 0, mediaTexto: '' }
+
+    const seg = filtradas.reduce((acc, item) => acc + item.tiempoTotalSegundos, 0)
+    const mediaSeg = Math.round(seg / filtradas.length)
+
+    return {
+        hechas: filtradas.length,
+        mediaTexto: formatearDuracion(mediaSeg)
     }
-
-    const mediaMin = ejer > 0 ? (seg / ejer / 60).toFixed(1) : 0
-    return { sesiones, ejer, mediaMin }
 }
 </script>
 
 <template>
     <div class="calendar-task-window">
-        <!-- CABECERA Y PESTAÑAS -->
+        <!-- CABECERA Y PESTAÑAS (Navegación siempre libre) -->
         <header class="window-header">
             <div class="header-left">
-                <button class="btn-back-cal" :disabled="enCurso" @click="emit('volver')">
+                <button class="btn-back-cal" @click="emit('volver')">
                     ← Calendario
                 </button>
 
                 <div class="calendar-pill">
-                    <span>Temporizador</span>
-                    <span class="live-dot" :class="{ active: enCurso }"></span>
+                    <span>Planificación</span>
+                    <span class="live-dot" :class="{ active: estadoTareaActual === 'en_curso' }"></span>
                 </div>
 
                 <span v-if="tareaActual" class="scheduled-time-badge">
@@ -294,7 +276,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                     </button>
                     <button class="tab-btn" :class="{ active: vistaActiva === 'historial' }"
                         @click="vistaActiva = 'historial'">
-                        Sesiones ({{ historialTareas.length }})
+                        Completadas ({{ historialTareas.length }})
                     </button>
                     <button class="tab-btn" :class="{ active: vistaActiva === 'estadisticas' }"
                         @click="vistaActiva = 'estadisticas'">
@@ -304,14 +286,16 @@ function obtenerDatosAsignatura(nombreAsignatura) {
             </div>
         </header>
 
+        <!-- VISTA PRINCIPAL: DETALLE Y CONTROL INICIO/FIN -->
         <section v-if="vistaActiva === 'sesion' && tareaActual" class="window-body">
-            <!-- Selector de actividad -->
+            <!-- Selector de actividad libre (sin :disabled) -->
             <div class="task-selector-bar">
-                <label class="selector-label">Actividad seleccionada (puedes cambiar entre tareas cuando quieras):</label>
-                <select :value="tareaActual.id" class="modern-select" :disabled="enCurso"
+                <label class="selector-label">Actividad seleccionada (puedes cambiar de tarea o volver al calendario sin perder nada):</label>
+                <select :value="tareaActual.id" class="modern-select"
                     @change="cambiarTarea($event.target.value)">
                     <option v-for="t in props.tasks" :key="t.id" :value="t.id">
-                        {{ t.completed ? '[COMPLETADA]' : `[${t.ejerciciosHechos ?? 0}/${t.ejercicios} hechos]` }} {{ t.title }} ({{ normalizarModulo(t.module) }})
+                        {{ (t.completed || t.fecha_fin) ? '[COMPLETADA]' : t.fecha_inicio ? '[EN CURSO]' : '[PENDIENTE]' }}
+                        {{ t.title }} ({{ normalizarModulo(t.module) }})
                     </option>
                 </select>
             </div>
@@ -328,13 +312,14 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                         </div>
 
                         <div class="badges-group">
-                            <span class="task-state-pill" :class="tareaActual.completed ? 'done' : 'pending'">
-                                {{ tareaActual.completed ? 'Completada (100%)' : `En progreso: ${tareaActual.ejerciciosHechos ?? 0} de ${tareaActual.ejercicios}` }}
-                            </span>
-
-                            <span class="status-indicator-badge" :class="{ running: enCurso }">
-                                <span class="pulse-indicator"></span>
-                                {{ enCurso ? 'Sesión activa' : 'En pausa' }}
+                            <span class="task-state-pill" :class="estadoTareaActual">
+                                {{
+                                    estadoTareaActual === 'completada'
+                                        ? 'Completada'
+                                        : estadoTareaActual === 'en_curso'
+                                            ? 'En curso'
+                                            : 'Pendiente'
+                                }}
                             </span>
                         </div>
                     </div>
@@ -344,110 +329,102 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                 </div>
 
                 <div class="readonly-meta-strip">
-                    <div class="meta-pill">
-                        <span>Progreso acumulado:</span>
-                        <strong>{{ tareaActual.ejerciciosHechos ?? 0 }} / {{ tareaActual.ejercicios }} ejercicios</strong>
+                    <div v-if="tareaActual.tipo || tareaActual.tag" class="meta-pill">
+                        <span>Tipo:</span>
+                        <strong>{{ tareaActual.tipo || tareaActual.tag }}</strong>
                     </div>
                     <div class="meta-pill">
-                        <span>Tiempo acumulado total:</span>
-                        <strong>{{ formatearSegundos(tareaActual.tiempoAcumuladoSegundos) }}</strong>
+                        <span>Fecha prevista:</span>
+                        <strong>{{ tareaActual.dueDate || 'Sin fecha' }}</strong>
+                    </div>
+                    <div v-if="estadoTareaActual === 'completada' && tareaActual.tiempo_tardado_segundos" class="meta-pill">
+                        <span>Duración real:</span>
+                        <strong>{{ formatearDuracion(tareaActual.tiempo_tardado_segundos) }}</strong>
                     </div>
                 </div>
 
-                <div v-if="estimacionAsignatura && estimacionAsignatura.restantes > 0" class="estimation-hint-banner">
+                <!-- Banner de aprendizaje histórico -->
+                <div v-if="estimacionAsignatura" class="estimation-hint-banner">
                     <div>
-                        <strong>Estimación para terminar lo pendiente:</strong> Te quedan
-                        <strong>{{ estimacionAsignatura.restantes }} ejercicios</strong>. A tu ritmo medio
-                        ({{ estimacionAsignatura.mediaTexto }}/ej.), tardarás unos
-                        <strong>~{{ estimacionAsignatura.estimacionMin }} minutos</strong>.
+                        <strong>Estimación según tu historial:</strong> Basado en
+                        <strong>{{ estimacionAsignatura.cantidadPrevias }}</strong>
+                        {{ estimacionAsignatura.esPorTipo ? `tareas de tipo "${estimacionAsignatura.tipoNombre}" en` : 'tareas anteriores de' }}
+                        <em>{{ normalizarModulo(tareaActual.module) }}</em>, sueles tardar una media de
+                        <strong>{{ estimacionAsignatura.estimacionTexto }}</strong> en completarlas.
                     </div>
                 </div>
             </section>
 
-            <!-- Control de sesión -->
-            <section class="timer-card" :class="{ 'timer-running': enCurso }">
+            <!-- Control de Inicio y Fin (Sin reloj en vivo ni contador de ejercicios) -->
+            <section class="timer-card" :class="{ 'timer-running': estadoTareaActual === 'en_curso' }">
                 <div class="timer-top-status">
-                    <span class="timer-sublabel">SESIÓN DE TRABAJO ACTUAL</span>
-                    <span v-if="enCurso" class="live-pace-badge">
-                        Iniciada a las {{ horaInicioTexto }}
+                    <span class="timer-sublabel">PLAZO TRANSCURRIDO (INICIO — FIN)</span>
+                    <span v-if="estadoTareaActual === 'en_curso'" class="live-pace-badge">
+                        Iniciada el {{ formatearFechaHora(tareaActual.fecha_inicio) }}
                     </span>
                 </div>
 
                 <div class="time-range-display">
                     <div class="time-box">
-                        <span class="time-box-label">HORA DE INICIO</span>
-                        <span class="time-box-value">{{ horaInicioTexto || '--:--:--' }}</span>
+                        <span class="time-box-label">FECHA Y HORA DE INICIO</span>
+                        <span class="time-box-value">{{ formatearFechaHora(tareaActual.fecha_inicio) }}</span>
                     </div>
 
                     <div class="time-arrow">→</div>
 
                     <div class="time-box">
-                        <span class="time-box-label">ESTADO</span>
-                        <span class="time-box-value">{{ enCurso ? 'Midiendo...' : 'Pausado' }}</span>
-                    </div>
-                </div>
-
-                <div class="exercise-progress-box">
-                    <div class="progress-info-row">
-                        <span>Progreso total de la tarea:</span>
-                        <span>
-                            <strong>{{ ejerciciosHechos }}</strong> de <strong>{{ tareaActual.ejercicios }}</strong>
-                            completados ({{ porcentajeProgreso }}%)
+                        <span class="time-box-label">FECHA Y HORA DE FIN</span>
+                        <span class="time-box-value">
+                            {{
+                                estadoTareaActual === 'completada'
+                                    ? formatearFechaHora(tareaActual.fecha_fin)
+                                    : estadoTareaActual === 'en_curso'
+                                        ? 'En curso...'
+                                        : '--/-- --:--'
+                            }}
                         </span>
-                    </div>
-
-                    <div class="progress-track">
-                        <div class="progress-fill" :style="{ width: porcentajeProgreso + '%' }"></div>
-                    </div>
-
-                    <div class="exercise-step-controls">
-                        <button type="button" class="step-btn secondary"
-                            :disabled="ejerciciosHechos <= ejerciciosInicioSesion || !enCurso"
-                            @click="restarEjercicio">
-                            Deshacer (-1)
-                        </button>
-                        <button type="button" class="step-btn primary"
-                            :disabled="ejerciciosHechos >= tareaActual.ejercicios || !enCurso"
-                            @click="sumarEjercicio">
-                            +1 Ejercicio Hecho
-                        </button>
                     </div>
                 </div>
 
                 <div class="timer-controls">
                     <button
-                        v-if="!enCurso"
+                        v-if="estadoTareaActual === 'pendiente'"
                         class="control-btn btn-start"
-                        :disabled="tareaActual.completed"
                         @click="iniciarTarea"
                     >
-                        <span>
-                            {{ tareaActual.completed
-                                ? '✓ Tarea ya completada'
-                                : (tareaActual.ejerciciosHechos ?? 0) > 0
-                                    ? `Continuar desde ejercicio ${(tareaActual.ejerciciosHechos ?? 0) + 1}`
-                                    : 'Empezar Sesión' }}
-                        </span>
+                        <span>Iniciar Tarea</span>
                     </button>
 
-                    <button v-if="enCurso" class="control-btn btn-finish" @click="guardarAvanceParcial">
-                        <span>
-                            {{ ejerciciosHechos >= tareaActual.ejercicios
-                                ? 'Finalizar Tarea Completa'
-                                : `Guardar Avance (${ejerciciosHechos}/${tareaActual.ejercicios}) y Pausar` }}
-                        </span>
+                    <button
+                        v-if="estadoTareaActual === 'en_curso'"
+                        class="control-btn btn-finish"
+                        @click="finalizarTarea"
+                    >
+                        <span>Finalizar Tarea</span>
                     </button>
 
-                    <button v-if="enCurso" class="control-btn btn-reset" @click="cancelarSesion">
-                        <span>✖ Descartar sesión</span>
+                    <button
+                        v-if="estadoTareaActual === 'en_curso'"
+                        class="control-btn btn-reset"
+                        @click="cancelarInicio"
+                    >
+                        <span>✖ Descartar inicio</span>
+                    </button>
+
+                    <button
+                        v-if="estadoTareaActual === 'completada'"
+                        class="control-btn btn-start"
+                        disabled
+                    >
+                        <span>✓ Tarea completada</span>
                     </button>
                 </div>
             </section>
 
-            <!-- Observaciones -->
-            <section class="task-notes-section">
+            <!-- Observaciones opcionales al finalizar -->
+            <section v-if="estadoTareaActual !== 'completada'" class="task-notes-section">
                 <div class="notes-header">
-                    <label class="notes-label">Notas de esta sesión (ej. "Hechos del 1 al 5"):</label>
+                    <label class="notes-label">Observaciones sobre la tarea (opcional):</label>
                     <div class="difficulty-picker">
                         <span class="difficulty-caption">Dificultad:</span>
                         <button type="button" class="diff-pill" :class="{ active: dificultad === 'facil' }"
@@ -465,7 +442,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                     </div>
                 </div>
                 <textarea v-model="notasSesion" rows="2" class="notes-textarea"
-                    placeholder="Anota por qué ejercicio te quedas o qué queda pendiente para mañana..."></textarea>
+                    placeholder="Añade cualquier comentario antes de pulsar Finalizar Tarea..."></textarea>
             </section>
         </section>
 
@@ -478,17 +455,17 @@ function obtenerDatosAsignatura(nombreAsignatura) {
             </div>
         </section>
 
-        <!-- HISTORIAL DE SESIONES -->
+        <!-- HISTORIAL DE TAREAS COMPLETADAS -->
         <section v-else-if="vistaActiva === 'historial'" class="window-body">
             <div class="history-view-card">
                 <div>
-                    <h3 class="view-heading">Registro de Sesiones Guardadas</h3>
-                    <p class="view-subheading">Cada bloque guardado se acumula en el progreso de su tarea.</p>
+                    <h3 class="view-heading">Registro de Tareas Completadas</h3>
+                    <p class="view-subheading">Tiempo real transcurrido desde que iniciaste cada tarea hasta su entrega.</p>
                 </div>
 
                 <div v-if="historialTareas.length === 0" class="empty-state">
-                    <h4>Aún no has guardado ninguna sesión</h4>
-                    <p>Pulsa "Empezar Sesión", suma los ejercicios que hagas hoy y pulsa "Guardar Avance".</p>
+                    <h4>Aún no has completado ninguna tarea</h4>
+                    <p>Pulsa "Iniciar Tarea" cuando empieces una actividad y "Finalizar Tarea" cuando la termines.</p>
                     <button class="btn-primary-sm" @click="vistaActiva = 'sesion'">Ir a Tarea Actual</button>
                 </div>
 
@@ -497,10 +474,9 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                         <thead>
                             <tr>
                                 <th>Actividad</th>
-                                <th>Hechos en sesión</th>
-                                <th>Progreso Total</th>
-                                <th>Tiempo Sesión</th>
-                                <th>Media / Ejercicio</th>
+                                <th>Inicio → Fin</th>
+                                <th>Tiempo Transcurrido</th>
+                                <th>Dificultad</th>
                                 <th>Notas</th>
                             </tr>
                         </thead>
@@ -517,10 +493,13 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                                         </span>
                                     </div>
                                 </td>
-                                <td><strong>+{{ item.ejerciciosSesion }}</strong></td>
-                                <td>{{ item.progresoTotal }}</td>
-                                <td>{{ item.tiempoTotalFormateado }}</td>
-                                <td>{{ item.mediaMin !== null ? `${item.mediaMin} min (${item.mediaSeg}s)` : '—' }}</td>
+                                <td>{{ item.tramoFechas || item.tramoHorario || '—' }}</td>
+                                <td><strong>{{ item.tiempoTotalFormateado }}</strong></td>
+                                <td>
+                                    <span class="diff-tag" :class="item.dificultad || 'normal'">
+                                        {{ item.dificultad || 'normal' }}
+                                    </span>
+                                </td>
                                 <td>{{ item.notas || '—' }}</td>
                             </tr>
                         </tbody>
@@ -529,44 +508,37 @@ function obtenerDatosAsignatura(nombreAsignatura) {
             </div>
         </section>
 
-        <!-- MÉTRICAS -->
+        <!-- MÉTRICAS Y APRENDIZAJE -->
         <section v-else-if="vistaActiva === 'estadisticas'" class="window-body">
             <div class="metrics-container">
-                <h3 class="view-heading">Resumen de Tiempos y Estimaciones</h3>
-                <p class="view-subheading">Datos acumulados a partir de todas tus sesiones.</p>
+                <h3 class="view-heading">Estimaciones y Tiempos por Asignatura</h3>
+                <p class="view-subheading">PlanificAppt aprende cuánto tardas en completar cada tipo de tarea.</p>
 
                 <div v-if="resumenMetricas" class="stats-grid">
                     <div class="stat-card">
                         <div class="stat-content">
-                            <span class="stat-value">{{ resumenMetricas.tiempoTexto }}</span>
-                            <span class="stat-label">Tiempo Total Invertido</span>
+                            <span class="stat-value">{{ resumenMetricas.totalCompletadas }}</span>
+                            <span class="stat-label">Tareas Completadas</span>
                         </div>
                     </div>
 
                     <div class="stat-card">
                         <div class="stat-content">
-                            <span class="stat-value">{{ resumenMetricas.totalSesiones }}</span>
-                            <span class="stat-label">Sesiones Realizadas</span>
-                        </div>
-                    </div>
-
-                    <div class="stat-card">
-                        <div class="stat-content">
-                            <span class="stat-value">{{ resumenMetricas.ejerciciosTotales }}</span>
-                            <span class="stat-label">Ejercicios Resueltos</span>
+                            <span class="stat-value">{{ resumenMetricas.enCurso }}</span>
+                            <span class="stat-label">En Curso Ahora</span>
                         </div>
                     </div>
 
                     <div class="stat-card highlight">
                         <div class="stat-content">
-                            <span class="stat-value">{{ resumenMetricas.mediaGlobalMin }} min</span>
-                            <span class="stat-label">Media Global / Ejercicio</span>
+                            <span class="stat-value">{{ resumenMetricas.mediaGlobalTexto }}</span>
+                            <span class="stat-label">Media Global / Tarea</span>
                         </div>
                     </div>
                 </div>
 
                 <div class="subject-breakdown-card">
-                    <h4>Ritmo Medio por Asignatura</h4>
+                    <h4>Tiempo Medio Estimado por Asignatura</h4>
                     <div class="breakdown-list">
                         <div v-for="(info, nombreAsig) in asignaturasInfo" :key="nombreAsig" class="breakdown-row">
                             <div class="asig-info">
@@ -574,11 +546,11 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                                 <span>{{ nombreAsig }}</span>
                             </div>
                             <div class="asig-metric">
-                                <template v-if="obtenerDatosAsignatura(nombreAsig).ejer > 0">
-                                    <span class="badge-count">{{ obtenerDatosAsignatura(nombreAsig).ejer }} ejercicios</span>
-                                    <span class="badge-avg">{{ obtenerDatosAsignatura(nombreAsig).mediaMin }} min / ej.</span>
+                                <template v-if="obtenerDatosAsignatura(nombreAsig).hechas > 0">
+                                    <span class="badge-count">{{ obtenerDatosAsignatura(nombreAsig).hechas }} completadas</span>
+                                    <span class="badge-avg">Media: {{ obtenerDatosAsignatura(nombreAsig).mediaTexto }}</span>
                                 </template>
-                                <span v-else class="text-muted">Sin mediciones aún</span>
+                                <span v-else class="text-muted">Sin datos previos aún</span>
                             </div>
                         </div>
                     </div>
@@ -586,32 +558,25 @@ function obtenerDatosAsignatura(nombreAsignatura) {
             </div>
         </section>
 
-        <!-- MODAL DE SESIÓN GUARDADA -->
+        <!-- MODAL DE TAREA FINALIZADA -->
         <div v-if="mostrarModal && ultimaTareaGuardada" class="modal-backdrop">
             <div class="completion-dialog">
-                <div class="dialog-badge" :class="{ parcial: !ultimaTareaGuardada.esCompleta }">
-                    {{ ultimaTareaGuardada.esCompleta ? 'TAREA COMPLETADA AL 100%' : 'AVANCE PARCIAL GUARDADO' }}
-                </div>
+                <div class="dialog-badge">TAREA COMPLETADA</div>
                 <h2 class="dialog-title">{{ ultimaTareaGuardada.titulo }}</h2>
                 <p class="dialog-subtitle">
-                    Progreso actual acumulado: <strong>{{ ultimaTareaGuardada.progresoTotal }} ejercicios</strong>
+                    Periodo registrado: <strong>{{ ultimaTareaGuardada.tramoFechas }}</strong>
                 </p>
 
                 <div class="results-grid">
-                    <div class="result-tile">
-                        <span class="tile-label">TIEMPO DE ESTA SESIÓN</span>
+                    <div class="result-tile full-width">
+                        <span class="tile-label">TIEMPO TOTAL TRANSCURRIDO</span>
                         <span class="tile-val highlight-time">{{ ultimaTareaGuardada.tiempoTotalFormateado }}</span>
-                    </div>
-
-                    <div class="result-tile">
-                        <span class="tile-label">EJERCICIOS HOY</span>
-                        <span class="tile-val">+{{ ultimaTareaGuardada.ejerciciosSesion }} hechos</span>
                     </div>
                 </div>
 
                 <div class="dialog-actions">
                     <button class="btn-secondary-modal" @click="cerrarModal">
-                        Seguir aquí / Cambiar actividad
+                        Seguir aquí / Ver otra tarea
                     </button>
                     <button class="btn-primary" @click="cerrarModal(); emit('volver')">
                         Volver al Calendario
@@ -665,11 +630,6 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
-}
-
-.btn-back-cal:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
 }
 
 .calendar-pill {
@@ -794,43 +754,19 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     border-radius: 999px;
 }
 
-.task-state-pill.done {
+.task-state-pill.completada {
     background: #dcfce7;
     color: #16a34a;
 }
 
-.task-state-pill.pending {
+.task-state-pill.en_curso {
+    background: #dbeafe;
+    color: #2563eb;
+}
+
+.task-state-pill.pendiente {
     background: #fef3c7;
     color: #d97706;
-}
-
-.status-indicator-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #64748b;
-    background: #ffffff;
-    padding: 4px 10px;
-    border-radius: 999px;
-    border: 1px solid #e2e8f0;
-}
-
-.status-indicator-badge .pulse-indicator {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #94a3b8;
-}
-
-.status-indicator-badge.running {
-    color: #10b981;
-    border-color: #a7f3d0;
-}
-
-.status-indicator-badge.running .pulse-indicator {
-    background: #10b981;
 }
 
 .readonly-task-title {
@@ -890,14 +826,16 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 }
 
 .timer-card.timer-running {
-    border-color: #10b981;
-    box-shadow: 0 0 25px rgba(16, 185, 129, 0.15);
+    border-color: #3b82f6;
+    box-shadow: 0 0 25px rgba(59, 130, 246, 0.12);
 }
 
 .timer-top-status {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 .timer-sublabel {
@@ -908,8 +846,8 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 }
 
 .live-pace-badge {
-    background: #dcfce7;
-    color: #16a34a;
+    background: #dbeafe;
+    color: #1d4ed8;
     padding: 4px 10px;
     border-radius: 999px;
     font-size: 12px;
@@ -932,7 +870,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    min-width: 180px;
+    min-width: 200px;
 }
 
 .time-box-label {
@@ -944,7 +882,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 
 .time-box-value {
     font-family: monospace;
-    font-size: 24px;
+    font-size: 22px;
     font-weight: 700;
     color: #0f172a;
 }
@@ -953,66 +891,6 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     font-size: 24px;
     font-weight: 700;
     color: #94a3b8;
-}
-
-.exercise-progress-box {
-    background: #f8fafc;
-    border-radius: 12px;
-    padding: 16px 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.progress-info-row {
-    display: flex;
-    justify-content: space-between;
-    font-size: 13px;
-    color: #475569;
-}
-
-.progress-track {
-    height: 8px;
-    background: #e2e8f0;
-    border-radius: 999px;
-    overflow: hidden;
-}
-
-.progress-fill {
-    height: 100%;
-    background: linear-gradient(90deg, #7051a3 0%, #10b981 100%);
-    transition: width 0.3s ease;
-}
-
-.exercise-step-controls {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-}
-
-.step-btn {
-    padding: 8px 16px;
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 700;
-    border: 1px solid transparent;
-    cursor: pointer;
-}
-
-.step-btn.primary {
-    background: #10b981;
-    color: #ffffff;
-}
-
-.step-btn.secondary {
-    background: #ffffff;
-    border-color: #e2e8f0;
-    color: #475569;
-}
-
-.step-btn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
 }
 
 .timer-controls {
@@ -1196,6 +1074,29 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     width: fit-content;
 }
 
+.diff-tag {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    text-transform: capitalize;
+}
+
+.diff-tag.facil {
+    background: #dcfce7;
+    color: #16a34a;
+}
+
+.diff-tag.normal {
+    background: #eef2ff;
+    color: #4f46e5;
+}
+
+.diff-tag.dificil {
+    background: #fef3c7;
+    color: #d97706;
+}
+
 .stats-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -1323,14 +1224,9 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     font-weight: 800;
 }
 
-.dialog-badge.parcial {
-    background: #fef3c7;
-    color: #d97706;
-}
-
 .results-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: 12px;
 }
 
@@ -1343,20 +1239,20 @@ function obtenerDatosAsignatura(nombreAsignatura) {
     flex-direction: column;
 }
 
+.result-tile.full-width {
+    background: #eef2ff;
+}
+
 .tile-label {
     font-size: 11px;
     font-weight: 800;
     color: #64748b;
 }
 
-.tile-val {
-    font-size: 18px;
-    font-weight: 700;
-}
-
 .tile-val.highlight-time {
     font-family: monospace;
     font-size: 24px;
+    font-weight: 700;
     color: #10b981;
 }
 
