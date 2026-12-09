@@ -16,38 +16,38 @@ Como estudiante quiero crear y gestionar categorías mediante etiquetas para cla
 
 ## In Progress
 
+#### Estructura general de la aplicación
+<!-- id: task-1792406288078-9 -->
+Como estudiante quiero contar con una maquetación base común (cabecera, pie y menús) para navegar de forma cómoda e intuitiva por las distintas secciones de la aplicación.
+- [x] Layout base con cabecera, pie y área principal
+- [ ] Menú de navegación
+- [x] Estilos globales base del diseño
+- [ ] Mapa de navegación con excalidraw
+<!-- priority: high -->
+<!-- assignee: Mars -->
+
 ## Done
 
 #### Registro de tarea
 <!-- id: task-1792405643479-0 -->
 Como estudiante quiero que el sistema me estime las tareas para saber cuánto tiempo voy a tardar en hacerlas y poder organizarme mejor.
-- [ ] Interfaz del formulario para registro de tareas
-- [ ] Creación del mock de almacenamiento
-- [ ] Conectar formulario con la persistencia
-- [ ] Validación de datos del formulario
-- [ ] Integración visual de la nueva tarea
+- [x] Interfaz del formulario para registro de tareas
+- [x] Creación del mock de almacenamiento
+- [x] Conectar formulario con la persistencia
+- [x] Validación de datos del formulario
+- [x] Integración visual de la nueva tarea
 <!-- priority: high -->
 <!-- workload: hard -->
-<!-- assignee: Mars -->
-
-#### Estructura general de la aplicación
-<!-- id: task-1792406288078-9 -->
-Como estudiante quiero contar con una maquetación base común (cabecera, pie y menús) para navegar de forma cómoda e intuitiva por las distintas secciones de la aplicación.
-- [ ] Layout base con cabecera, pie y área principal
-- [ ] Menú de navegación
-- [ ] Estilos globales base del diseño
-- [ ] Mapa de navegación con excalidraw
-<!-- priority: high -->
 <!-- assignee: Mars -->
 
 #### Visualización del calendario
 <!-- id: task-1792406364350-39 -->
 Como estudiante quiero visualizar mis tareas distribuidas temporalmente en un calendario para gestionar mi tiempo diario y semanal de un vistazo.
-- [ ] Implementar la estructura e interfaz del calendario mensual
+- [x] Implementar la estructura e interfaz del calendario mensual
 - [ ] Implementar el cálculo y distribución de los días del mes
-- [ ] Implementar el cambio entre las vistas mensual, semanal y diaria
+- [x] Implementar el cambio entre las vistas mensual, semanal y diaria
 - [ ] Implementar el cálculo de los días correspondientes a la semana actual
-- [ ] Implementar la visualización de la fecha en la vista diaria
+- [x] Implementar la visualización de la fecha en la vista diaria
 <!-- priority: high -->
 <!-- workload: hard -->
 <!-- assignee: Elena -->
