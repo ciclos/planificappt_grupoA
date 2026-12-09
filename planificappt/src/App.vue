@@ -6,7 +6,7 @@ import tiempoEstimado from './components/tiempoEstimado.vue'
 
 // IMPORTANTE: esta es la IP del ordenador que hace de servidor en el hotspot.
 // Si cambia la IP al volver a conectar el móvil, hay que actualizarla aquí.
-const API_URL = 'http://192.168.110.26:3000'
+const API_URL = 'http://192.168.59.26:3000'
 
 const pantallaActual = ref('calendario')
 const tasks = ref([])
@@ -15,6 +15,7 @@ const fechaSeleccionada = ref('')
 const tareaActivaId = ref(null)
 const cargando = ref(true)
 const errorApi = ref('')
+const guardandoTarea = ref(false)
 
 function normalizarTarea(tarea) {
     const ejercicios = Math.max(1, Number(tarea.ejercicios) || 1)
@@ -32,8 +33,12 @@ function normalizarTarea(tarea) {
             0,
             Number(tarea.tiempoAcumuladoSegundos) || 0
         ),
+        fecha_inicio: tarea.fecha_inicio || null,
+        fecha_fin: tarea.fecha_fin || null,
+        tiempo_tardado_segundos: Math.max(0, Number(tarea.tiempo_tardado_segundos) || 0),
         horaProgramada: tarea.horaProgramada || 'Sesión actual',
         tags: Array.isArray(tarea.tags) ? tarea.tags : [],
+        tipo: tarea.tipo || (Array.isArray(tarea.tags) && tarea.tags.length ? tarea.tags[0] : null),
         completed: Boolean(tarea.completed)
     }
 }
@@ -118,13 +123,13 @@ function abrirFormularioConFecha(fechaISO) {
 }
 
 // Abrir una tarea existente en la pantalla de tiempo estimado.
-function abrirTemporizadorConTarea(taskId) {
+function abrirSeguimientoConTarea(taskId) {
     tareaActivaId.value = Number(taskId)
-    pantallaActual.value = 'temporizador'
+    pantallaActual.value = 'seguimiento'
 }
 
 // CREATE: guardar la nueva tarea en MySQL mediante POST.
-async function guardarYActivarTemporizador(taskData) {
+async function guardarYAbrirSeguimiento(taskData) {
     try {
         const resultado = await solicitar('/mistareas', {
             method: 'POST',
@@ -133,16 +138,15 @@ async function guardarYActivarTemporizador(taskData) {
                 description: taskData.description,
                 dueDate: taskData.dueDate || fechaSeleccionada.value,
                 module: taskData.module,
+                tipo: taskData.tipo || 'Otro',
                 priority: taskData.priority,
-                tags: taskData.tags || [],
-                ejercicios: Number(taskData.ejercicios) || 1,
-                horaProgramada: taskData.horaProgramada || 'Sesión actual'
+                tags: taskData.tags || []
             })
         })
 
         await cargarTareas()
         tareaActivaId.value = Number(resultado.id)
-        pantallaActual.value = 'temporizador'
+        pantallaActual.value = 'seguimiento'
     } catch (error) {
         console.error('Error al crear la tarea:', error)
         alert(`No se ha podido guardar la tarea: ${error.message}`)
@@ -174,63 +178,62 @@ async function eliminarTarea(taskId) {
     }
 }
 
-// UPDATE: guardar ejercicios realizados y tiempo acumulado en MySQL.
-async function actualizarProgreso(payload, tareaCompletada = false) {
-    if (!payload || typeof payload !== 'object') return
+// INICIAR: registra la fecha de inicio compartida en MySQL.
+async function iniciarTarea(payload) {
+    if (!payload?.taskId || guardandoTarea.value) return
 
-    const taskId = payload.taskId
-    if (!taskId) return
-
+    guardandoTarea.value = true
     try {
-        await solicitar(`/mistareas/${encodeURIComponent(taskId)}/progreso`, {
-            method: 'PUT',
-            body: JSON.stringify({
-                ejerciciosHechos: Number(payload.ejerciciosHechos) || 0,
-                segundosSesion: Math.max(0, Number(payload.segundosSesion) || 0),
-                completed: tareaCompletada
-            })
+        await solicitar(`/mistareas/${encodeURIComponent(payload.taskId)}/iniciar`, {
+            method: 'PUT'
         })
-
         await cargarTareas()
     } catch (error) {
-        console.error('Error al guardar el progreso:', error)
-        alert(`No se ha podido guardar el progreso: ${error.message}`)
+        console.error('Error al iniciar la tarea:', error)
+        alert(`No se ha podido iniciar la tarea: ${error.message}`)
+    } finally {
+        guardandoTarea.value = false
     }
 }
 
-function guardarProgresoTarea(payload) {
-    actualizarProgreso(payload, false)
-}
+// CANCELAR INICIO: restablece una tarea a pendiente si se inició por error.
+async function cancelarInicioTarea(payload) {
+    if (!payload?.taskId || guardandoTarea.value) return
 
-function marcarCompletada(payload) {
-    actualizarProgreso(payload, true)
-}
-
-// CREATE: guardar una sesión de trabajo en la tabla sesiones.
-async function registrarSesion(registro) {
-    if (!registro) return
-
+    guardandoTarea.value = true
     try {
-        await solicitar('/sesiones', {
-            method: 'POST',
+        await solicitar(`/mistareas/${encodeURIComponent(payload.taskId)}/cancelar-inicio`, {
+            method: 'PUT'
+        })
+        await cargarTareas()
+    } catch (error) {
+        console.error('Error al cancelar el inicio:', error)
+        alert(`No se ha podido restablecer la tarea: ${error.message}`)
+    } finally {
+        guardandoTarea.value = false
+    }
+}
+
+// FINALIZAR: el backend calcula la duración y guarda el historial en una transacción.
+async function finalizarTarea(payload) {
+    if (!payload?.taskId || guardandoTarea.value) return
+
+    guardandoTarea.value = true
+    try {
+        await solicitar(`/mistareas/${encodeURIComponent(payload.taskId)}/finalizar`, {
+            method: 'PUT',
             body: JSON.stringify({
-                tareaOriginalId: registro.tareaOriginalId,
-                titulo: registro.titulo,
-                asignatura: registro.asignatura,
-                ejerciciosSesion: registro.ejerciciosSesion,
-                progresoTotal: registro.progresoTotal,
-                esCompleta: registro.esCompleta,
-                tramoHorario: registro.tramoHorario,
-                tiempoTotalSegundos: registro.tiempoTotalSegundos,
-                notas: registro.notas,
-                dificultad: registro.dificultad
+                notas: payload.notas || '',
+                dificultad: payload.dificultad || 'normal'
             })
         })
 
-        await cargarHistorial()
+        await Promise.all([cargarTareas(), cargarHistorial()])
     } catch (error) {
-        console.error('Error al guardar la sesión:', error)
-        alert(`La tarea se ha actualizado, pero no se ha podido guardar el historial: ${error.message}`)
+        console.error('Error al finalizar la tarea:', error)
+        alert(`No se ha podido finalizar la tarea: ${error.message}`)
+    } finally {
+        guardandoTarea.value = false
     }
 }
 
@@ -256,7 +259,7 @@ function volverAlCalendario() {
                         class="workflow-step"
                         :class="{
                             'is-current': pantallaActual === 'calendario',
-                            'is-done': pantallaActual === 'formulario' || pantallaActual === 'temporizador'
+                            'is-done': pantallaActual === 'formulario' || pantallaActual === 'seguimiento'
                         }"
                     >
                         <span class="workflow-step__number">01</span>
@@ -267,7 +270,7 @@ function volverAlCalendario() {
                         class="workflow-step"
                         :class="{
                             'is-current': pantallaActual === 'formulario',
-                            'is-done': pantallaActual === 'temporizador'
+                            'is-done': pantallaActual === 'seguimiento'
                         }"
                     >
                         <span class="workflow-step__number">02</span>
@@ -276,10 +279,10 @@ function volverAlCalendario() {
                     <span class="workflow-connector" aria-hidden="true"></span>
                     <span
                         class="workflow-step"
-                        :class="{ 'is-current': pantallaActual === 'temporizador' }"
+                        :class="{ 'is-current': pantallaActual === 'seguimiento' }"
                     >
                         <span class="workflow-step__number">03</span>
-                        <span>Temporizador</span>
+                        <span>Seguimiento</span>
                     </span>
                 </nav>
 
@@ -302,28 +305,28 @@ function volverAlCalendario() {
                 <div>
                     <p class="page-eyebrow">
                         <span class="page-eyebrow__line" aria-hidden="true"></span>
-                        {{ pantallaActual === 'calendario' ? 'PLANIFICACIÓN' : pantallaActual === 'formulario' ? 'NUEVA ACTIVIDAD' : 'SESIÓN DE ESTUDIO' }}
+                        {{ pantallaActual === 'calendario' ? 'PLANIFICACIÓN' : pantallaActual === 'formulario' ? 'NUEVA ACTIVIDAD' : 'SEGUIMIENTO DE TAREAS' }}
                     </p>
                     <h1>
                         {{ pantallaActual === 'calendario'
                             ? 'Organiza tu tiempo de estudio'
                             : pantallaActual === 'formulario'
-                                ? 'Prepara tu próxima sesión'
-                                : 'Avanza a tu propio ritmo' }}
+                                ? 'Prepara tu próxima tarea'
+                                : 'Consulta y registra el tiempo de tus tareas' }}
                     </h1>
                     <p class="page-intro__text">
                         {{ pantallaActual === 'calendario'
                             ? 'Planifica tus tareas, distribuye tu semana y ten tus objetivos a la vista.'
                             : pantallaActual === 'formulario'
-                                ? 'Define qué necesitas hacer y cuándo quieres dedicarle tiempo.'
-                                : 'Registra tus ejercicios, mide el tiempo y consulta cómo vas progresando.' }}
+                                ? 'Define qué necesitas hacer, a qué asignatura pertenece y cuándo quieres tenerla terminada.'
+                                : 'Inicia una tarea cuando comiences y finalízala cuando esté terminada. Puedes volver al calendario y trabajar en otras actividades mientras tanto.' }}
                     </p>
                 </div>
             </section>
 
             <div v-if="cargando" class="app-message" role="status">
                 <span class="app-message__spinner" aria-hidden="true"></span>
-                Cargando tus tareas y sesiones compartidas...
+                Cargando tus tareas y el historial compartido...
             </div>
 
             <div v-if="errorApi" class="app-message app-message--error" role="alert">
@@ -337,7 +340,7 @@ function volverAlCalendario() {
                     v-if="pantallaActual === 'calendario'"
                     :tasks="tasks"
                     @seleccionar-dia="abrirFormularioConFecha"
-                    @seleccionar-tarea="abrirTemporizadorConTarea"
+                    @seleccionar-tarea="abrirSeguimientoConTarea"
                     @eliminar-tarea="eliminarTarea"
                 />
 
@@ -345,19 +348,20 @@ function volverAlCalendario() {
                 <TaskForm
                     v-else-if="pantallaActual === 'formulario'"
                     :fecha-inicial="fechaSeleccionada"
-                    @save="guardarYActivarTemporizador"
+                    @save="guardarYAbrirSeguimiento"
                     @cancel="volverAlCalendario"
                 />
 
                 <!-- PANTALLA 3: TIEMPO ESTIMADO -->
                 <tiempoEstimado
-                    v-else-if="pantallaActual === 'temporizador'"
+                    v-else-if="pantallaActual === 'seguimiento'"
                     :tasks="tasks"
                     :tarea-inicial-id="tareaActivaId"
                     :historial="historialTareas"
-                    @guardar-progreso="guardarProgresoTarea"
-                    @completar-tarea="marcarCompletada"
-                    @registrar-sesion="registrarSesion"
+                    :guardando="guardandoTarea"
+                    @iniciar-tarea="iniciarTarea"
+                    @finalizar-tarea="finalizarTarea"
+                    @cancelar-inicio="cancelarInicioTarea"
                     @volver="volverAlCalendario"
                 />
             </section>

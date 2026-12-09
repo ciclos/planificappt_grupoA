@@ -12,16 +12,14 @@ const title = ref('')
 const description = ref('')
 const dueDate = ref(props.fechaInicial)
 const module = ref('DWEC')
+const tipo = ref('Práctica')
 const priority = ref('media')
-const ejercicios = ref(1)
-const horaProgramada = ref('')
 const tags = ref('')
 
 const emit = defineEmits(['save', 'cancel'])
 
 const titleError = ref('')
 const dueDateError = ref('')
-const ejerciciosError = ref('')
 
 watch(
     () => props.fechaInicial,
@@ -52,14 +50,6 @@ function validateForm() {
         dueDateError.value = ''
     }
 
-    const numEjercicios = Number(ejercicios.value)
-    if (!Number.isInteger(numEjercicios) || numEjercicios < 1 || numEjercicios > 50) {
-        ejerciciosError.value = 'Introduce un número entero entre 1 y 50.'
-        valido = false
-    } else {
-        ejerciciosError.value = ''
-    }
-
     return valido
 }
 
@@ -76,9 +66,8 @@ function submitForm() {
         description: description.value.trim(),
         dueDate: dueDate.value,
         module: module.value,
+        tipo: tipo.value,
         priority: priority.value,
-        ejercicios: Number(ejercicios.value),
-        horaProgramada: horaProgramada.value.trim() || 'Sesión actual',
         tags: listaEtiquetas
     }
 
@@ -89,7 +78,7 @@ function submitForm() {
 <template>
     <form class="task-form" @submit.prevent="submitForm">
         <h2>Nueva actividad</h2>
-        <p class="form-description">Define la tarea que vas a realizar para pasar al cronómetro.</p>
+        <p class="form-description">Define qué necesitas hacer, a qué asignatura pertenece y cuándo quieres tenerla terminada.</p>
 
         <div class="form-grid">
             <div class="form-field">
@@ -113,6 +102,18 @@ function submitForm() {
                 </select>
             </div>
 
+            <div class="form-field">
+                <label for="tipo">Tipo de tarea</label>
+                <select id="tipo" v-model="tipo">
+                    <option value="Práctica">Práctica</option>
+                    <option value="Proyecto">Proyecto</option>
+                    <option value="Examen">Examen</option>
+                    <option value="Trabajo">Trabajo</option>
+                    <option value="Estudio">Estudio</option>
+                    <option value="Otro">Otro</option>
+                </select>
+            </div>
+
             <div class="form-field full-width">
                 <label for="description">Descripción</label>
                 <textarea
@@ -123,31 +124,9 @@ function submitForm() {
             </div>
 
             <div class="form-field">
-                <label for="dueDate">Fecha seleccionada</label>
+                <label for="dueDate">Fecha límite</label>
                 <input id="dueDate" v-model="dueDate" type="date">
                 <span v-if="dueDateError" class="error">{{ dueDateError }}</span>
-            </div>
-
-            <div class="form-field">
-                <label for="ejercicios">Nº de ejercicios</label>
-                <input
-                    id="ejercicios"
-                    v-model.number="ejercicios"
-                    type="number"
-                    min="1"
-                    max="50"
-                >
-                <span v-if="ejerciciosError" class="error">{{ ejerciciosError }}</span>
-            </div>
-
-            <div class="form-field">
-                <label for="horaProgramada">Franja horaria</label>
-                <input
-                    id="horaProgramada"
-                    v-model="horaProgramada"
-                    type="text"
-                    placeholder="Ej. 17:00 - 18:30"
-                >
             </div>
 
             <div class="form-field">

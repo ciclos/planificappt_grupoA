@@ -28,9 +28,25 @@ const db = mysql.createPool({
 
 function formatearSegundos(totalSegundos) {
     const total = Math.max(0, Number(totalSegundos) || 0)
-    const minutos = Math.floor(total / 60)
-    const segundos = total % 60
-    return minutos > 0 ? `${minutos}m ${segundos}s` : `${segundos}s`
+    if (total < 60) return `${total}s`
+
+    const dias = Math.floor(total / 86400)
+    const horas = Math.floor((total % 86400) / 3600)
+    const minutos = Math.floor((total % 3600) / 60)
+    const partes = []
+
+    if (dias > 0) partes.push(`${dias}d`)
+    if (horas > 0) partes.push(`${horas}h`)
+    if (minutos > 0) partes.push(`${minutos}m`)
+
+    return partes.join(' ')
+}
+
+// Las fechas DATETIME se guardan en UTC y se devuelven como ISO con Z.
+function fechaMysqlAISO(fecha) {
+    if (!fecha) return null
+    const texto = String(fecha).replace(' ', 'T')
+    return texto.endsWith('Z') ? texto : `${texto}Z`
 }
 
 // Ruta principal
@@ -65,6 +81,10 @@ app.get('/mistareas', async (req, res) => {
                 t.hora_programada,
                 t.ejercicios_hechos,
                 t.tiempo_acumulado_segundos,
+                t.fecha_inicio,
+                t.fecha_fin,
+                t.tiempo_tardado_segundos,
+                t.tipo,
                 m.nombre AS modulo,
                 p.nombre AS prioridad,
                 e.nombre AS etiqueta
@@ -77,7 +97,7 @@ app.get('/mistareas', async (req, res) => {
                 ON t.id_tarea = te.id_tarea
             LEFT JOIN etiquetas e
                 ON te.id_etiqueta = e.id_etiqueta
-            ORDER BY t.id_tarea DESC
+            ORDER BY t.id_tarea DESC, e.nombre ASC
         `)
 
         // Agrupar las filas para obtener una tarea con todas sus etiquetas
@@ -95,6 +115,10 @@ app.get('/mistareas', async (req, res) => {
                     horaProgramada: fila.hora_programada || 'Sesión actual',
                     ejerciciosHechos: Number(fila.ejercicios_hechos) || 0,
                     tiempoAcumuladoSegundos: Number(fila.tiempo_acumulado_segundos) || 0,
+                    fecha_inicio: fechaMysqlAISO(fila.fecha_inicio),
+                    fecha_fin: fechaMysqlAISO(fila.fecha_fin),
+                    tiempo_tardado_segundos: Number(fila.tiempo_tardado_segundos) || 0,
+                    tipo: fila.tipo || null,
                     module: fila.modulo,
                     priority: fila.prioridad,
                     tags: []
@@ -126,7 +150,8 @@ app.post('/mistareas', async (req, res) => {
         priority,
         tags,
         ejercicios,
-        horaProgramada
+        horaProgramada,
+        tipo
     } = req.body
 
     const numeroEjercicios =
@@ -167,6 +192,9 @@ app.post('/mistareas', async (req, res) => {
     const hora = typeof horaProgramada === 'string' && horaProgramada.trim()
         ? horaProgramada.trim()
         : 'Sesión actual'
+    const tipoTarea = typeof tipo === 'string' && tipo.trim()
+        ? tipo.trim()
+        : null
 
     let connection
 
@@ -209,8 +237,8 @@ app.post('/mistareas', async (req, res) => {
             `INSERT INTO tareas
                 (titulo, descripcion, fecha_limite, completada, ejercicios,
                  hora_programada, ejercicios_hechos, tiempo_acumulado_segundos,
-                 id_modulo, id_prioridad)
-             VALUES (?, ?, ?, FALSE, ?, ?, 0, 0, ?, ?)`,
+                 tipo, id_modulo, id_prioridad)
+             VALUES (?, ?, ?, FALSE, ?, ?, 0, 0, ?, ?, ?)`,
             [
                 title.trim(),
                 typeof description === 'string' && description.trim()
@@ -219,6 +247,7 @@ app.post('/mistareas', async (req, res) => {
                 fechaLimite,
                 numeroEjercicios,
                 hora,
+                tipoTarea,
                 idModulo,
                 idPrioridad
             ]
@@ -270,6 +299,234 @@ app.post('/mistareas', async (req, res) => {
         console.error('Error en POST /mistareas:', error)
         res.status(500).json({ error: 'Error al crear la tarea' })
 
+    } finally {
+        if (connection) connection.release()
+    }
+})
+
+// PUT: iniciar una tarea. Se guarda una única marca temporal compartida en MySQL.
+app.put('/mistareas/:id/iniciar', async (req, res) => {
+    let connection
+
+    try {
+        const id = Number(req.params.id)
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ error: 'El identificador no es válido' })
+        }
+
+        connection = await db.getConnection()
+        await connection.beginTransaction()
+
+        const [filas] = await connection.query(
+            'SELECT completada, fecha_inicio, fecha_fin FROM tareas WHERE id_tarea = ? FOR UPDATE',
+            [id]
+        )
+
+        if (filas.length === 0) {
+            await connection.rollback()
+            return res.status(404).json({ error: 'No se encontró la tarea' })
+        }
+
+        const tarea = filas[0]
+        if (Boolean(tarea.completada) || tarea.fecha_fin) {
+            await connection.rollback()
+            return res.status(409).json({ error: 'La tarea ya está completada' })
+        }
+
+        if (!tarea.fecha_inicio) {
+            await connection.query(
+                'UPDATE tareas SET fecha_inicio = UTC_TIMESTAMP(3) WHERE id_tarea = ?',
+                [id]
+            )
+        }
+
+        const [actualizadas] = await connection.query(
+            'SELECT fecha_inicio FROM tareas WHERE id_tarea = ?',
+            [id]
+        )
+
+        await connection.commit()
+        res.json({
+            mensaje: 'Tarea iniciada correctamente',
+            fecha_inicio: fechaMysqlAISO(actualizadas[0].fecha_inicio)
+        })
+    } catch (error) {
+        if (connection) await connection.rollback()
+        console.error('Error en PUT /mistareas/:id/iniciar:', error)
+        res.status(500).json({ error: 'No se ha podido iniciar la tarea' })
+    } finally {
+        if (connection) connection.release()
+    }
+})
+
+// PUT: cancelar un inicio realizado por error, siempre que la tarea no esté finalizada.
+app.put('/mistareas/:id/cancelar-inicio', async (req, res) => {
+    let connection
+
+    try {
+        const id = Number(req.params.id)
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ error: 'El identificador no es válido' })
+        }
+
+        connection = await db.getConnection()
+        await connection.beginTransaction()
+
+        const [filas] = await connection.query(
+            'SELECT completada, fecha_inicio, fecha_fin FROM tareas WHERE id_tarea = ? FOR UPDATE',
+            [id]
+        )
+
+        if (filas.length === 0) {
+            await connection.rollback()
+            return res.status(404).json({ error: 'No se encontró la tarea' })
+        }
+
+        if (Boolean(filas[0].completada) || filas[0].fecha_fin) {
+            await connection.rollback()
+            return res.status(409).json({ error: 'No se puede reiniciar una tarea completada' })
+        }
+
+        await connection.query(
+            'UPDATE tareas SET fecha_inicio = NULL WHERE id_tarea = ?',
+            [id]
+        )
+
+        await connection.commit()
+        res.json({ mensaje: 'Se ha restablecido el inicio de la tarea' })
+    } catch (error) {
+        if (connection) await connection.rollback()
+        console.error('Error en PUT /mistareas/:id/cancelar-inicio:', error)
+        res.status(500).json({ error: 'No se ha podido cancelar el inicio' })
+    } finally {
+        if (connection) connection.release()
+    }
+})
+
+// PUT: finalizar la tarea y guardar su registro histórico en una sola transacción.
+// La duración se calcula en MySQL entre las fechas UTC de inicio y finalización.
+app.put('/mistareas/:id/finalizar', async (req, res) => {
+    let connection
+
+    try {
+        const id = Number(req.params.id)
+        const notas = typeof req.body.notas === 'string' ? req.body.notas.trim() : ''
+        const dificultadSolicitada = typeof req.body.dificultad === 'string'
+            ? req.body.dificultad
+            : 'normal'
+        const dificultad = ['facil', 'normal', 'dificil'].includes(dificultadSolicitada)
+            ? dificultadSolicitada
+            : 'normal'
+
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ error: 'El identificador no es válido' })
+        }
+
+        connection = await db.getConnection()
+        await connection.beginTransaction()
+
+        const [filas] = await connection.query(`
+            SELECT
+                t.id_tarea,
+                t.titulo,
+                t.completada,
+                t.fecha_inicio,
+                t.fecha_fin,
+                t.tiempo_tardado_segundos,
+                t.tipo AS tipo_tarea,
+                m.nombre AS modulo
+            FROM tareas t
+            LEFT JOIN modulos m ON t.id_modulo = m.id_modulo
+            WHERE t.id_tarea = ?
+            FOR UPDATE
+        `, [id])
+
+        if (filas.length === 0) {
+            await connection.rollback()
+            return res.status(404).json({ error: 'No se encontró la tarea' })
+        }
+
+        const tarea = filas[0]
+        if (!tarea.fecha_inicio) {
+            await connection.rollback()
+            return res.status(409).json({ error: 'Primero debes iniciar la tarea' })
+        }
+
+        if (Boolean(tarea.completada) || tarea.fecha_fin) {
+            await connection.rollback()
+            return res.status(409).json({ error: 'La tarea ya está completada' })
+        }
+
+        await connection.query(`
+            UPDATE tareas
+            SET fecha_fin = UTC_TIMESTAMP(3),
+                tiempo_tardado_segundos = GREATEST(
+                    TIMESTAMPDIFF(SECOND, fecha_inicio, UTC_TIMESTAMP(3)),
+                    0
+                ),
+                completada = TRUE
+            WHERE id_tarea = ?
+        `, [id])
+
+        const [actualizadas] = await connection.query(`
+            SELECT fecha_inicio, fecha_fin, tiempo_tardado_segundos
+            FROM tareas
+            WHERE id_tarea = ?
+        `, [id])
+
+        const tareaFinalizada = actualizadas[0]
+        const [etiquetas] = await connection.query(`
+            SELECT e.nombre
+            FROM tarea_etiqueta te
+            INNER JOIN etiquetas e ON e.id_etiqueta = te.id_etiqueta
+            WHERE te.id_tarea = ?
+            ORDER BY e.nombre ASC
+        `, [id])
+        const tipo = tarea.tipo_tarea || (etiquetas.length > 0 ? etiquetas[0].nombre : null)
+        const segundos = Number(tareaFinalizada.tiempo_tardado_segundos) || 0
+
+        const [registro] = await connection.query(`
+            INSERT INTO sesiones (
+                id_tarea,
+                titulo,
+                asignatura,
+                tipo,
+                ejercicios_sesion,
+                progreso_total,
+                es_completa,
+                tramo_horario,
+                tiempo_total_segundos,
+                notas,
+                dificultad,
+                fecha_inicio,
+                fecha_fin
+            ) VALUES (?, ?, ?, ?, 0, NULL, TRUE, NULL, ?, ?, ?, ?, ?)
+        `, [
+            id,
+            tarea.titulo,
+            tarea.modulo,
+            tipo,
+            segundos,
+            notas || null,
+            dificultad,
+            tareaFinalizada.fecha_inicio,
+            tareaFinalizada.fecha_fin
+        ])
+
+        await connection.commit()
+
+        res.json({
+            mensaje: 'Tarea finalizada correctamente',
+            idHistorial: registro.insertId,
+            fecha_inicio: fechaMysqlAISO(tareaFinalizada.fecha_inicio),
+            fecha_fin: fechaMysqlAISO(tareaFinalizada.fecha_fin),
+            tiempo_tardado_segundos: segundos,
+            tiempoTotalFormateado: formatearSegundos(segundos)
+        })
+    } catch (error) {
+        if (connection) await connection.rollback()
+        console.error('Error en PUT /mistareas/:id/finalizar:', error)
+        res.status(500).json({ error: 'No se ha podido finalizar la tarea' })
     } finally {
         if (connection) connection.release()
     }
@@ -340,11 +597,14 @@ app.get('/sesiones', async (req, res) => {
                 id_tarea,
                 titulo,
                 asignatura,
+                tipo,
                 ejercicios_sesion,
                 progreso_total,
                 es_completa,
                 tramo_horario,
                 tiempo_total_segundos,
+                fecha_inicio,
+                fecha_fin,
                 notas,
                 dificultad
             FROM sesiones
@@ -368,10 +628,13 @@ app.get('/sesiones', async (req, res) => {
                 tareaOriginalId: fila.id_tarea,
                 titulo: fila.titulo,
                 asignatura: fila.asignatura,
+                tipo: fila.tipo || null,
                 ejerciciosSesion,
                 progresoTotal: fila.progreso_total,
                 esCompleta: Boolean(fila.es_completa),
                 tramoHorario: fila.tramo_horario,
+                fechaInicio: fechaMysqlAISO(fila.fecha_inicio),
+                fechaFin: fechaMysqlAISO(fila.fecha_fin),
                 tiempoTotalSegundos,
                 tiempoTotalFormateado: formatearSegundos(tiempoTotalSegundos),
                 mediaSeg,
