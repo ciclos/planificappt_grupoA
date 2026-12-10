@@ -6,7 +6,7 @@ import tiempoEstimado from './components/tiempoEstimado.vue'
 
 // IMPORTANTE: esta es la IP del ordenador que hace de servidor en el hotspot.
 // Si cambia la IP al volver a conectar el móvil, hay que actualizarla aquí.
-const API_URL = 'http://192.168.59.26:3000'
+const API_URL = 'http://192.168.246.26:3000'
 
 const pantallaActual = ref('calendario')
 const tasks = ref([])

@@ -440,12 +440,12 @@ function pulsarTarea(taskId) {
     background-color: #f3f1f6;
 }
 
-.dias.dia-pasado.numero-dia{
+.dias.dia-pasado .numero-dia{
     color: #9e96aa;
 }
 
-.dias.dia-pasado.mini-tarea,
-.dias.dia-pasado.tarea-dia-detalle{
+.dias.dia-pasado .mini-tarea,
+.dias.dia-pasado .tarea-dia-detalle{
     cursor: pointer;
 }
 
