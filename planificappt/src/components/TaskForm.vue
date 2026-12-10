@@ -1,11 +1,19 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({
     fechaInicial: {
         type: String,
         default: ''
     }
+})
+
+const fechaMinima = computed(() =>{
+    const hoy = new Date()
+    const anio = hoy.getFullYear()
+    const mes = String(hoy.getMonth() + 1).padStart(2, '0')
+    const dia = String(hoy.getDate()).padStart(2, '0')
+    return `${anio}-${mes}-${dia}`
 })
 
 const title = ref('')
@@ -46,7 +54,10 @@ function validateForm() {
     if (!dueDate.value) {
         dueDateError.value = 'La fecha es obligatoria.'
         valido = false
-    } else {
+    }else if(dueDate.value < fechaMinima.value){
+        dueDateError.value = 'La fecha límite no puede ser anterior a hoy';
+        valido = false;
+    }else {
         dueDateError.value = ''
     }
 
@@ -125,7 +136,7 @@ function submitForm() {
 
             <div class="form-field">
                 <label for="dueDate">Fecha límite</label>
-                <input id="dueDate" v-model="dueDate" type="date">
+                <input id="dueDate" v-model="dueDate" type="date" :min="fechaMinima">
                 <span v-if="dueDateError" class="error">{{ dueDateError }}</span>
             </div>
 

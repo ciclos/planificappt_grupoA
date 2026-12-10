@@ -26,15 +26,6 @@ Como estudiante quiero contar con una maquetación base común (cabecera, pie y 
 <!-- priority: high -->
 <!-- assignee: Mars -->
 
-#### Restringir la creación de tareas en fechas anteriores al día actual
-<!-- id: task-1796922767477-15 -->
-Impedir que los usuarios puedan programar o añadir nuevas tareas en días pasados tanto desde la interfaz del calendario como desde la interfaz del formulario.
-- [ ] Deshabilitar visualmente las celdas de días anteriores a hoy
-- [ ] Bloquear el evento de clic en días pasados para impedir abrir el formulario de creación
-- [ ] Añadir el atributo dinámico :min con la fecha actual al input type date
-- [ ] Agregar validación previa al envío
-<!-- assignee: Elena -->
-
 ## Done
 
 #### Registro de tarea
@@ -71,3 +62,12 @@ Como estudiante quiero que el sistema me sugiera o calcule el tiempo estimado de
 <!-- priority: high -->
 <!-- workload: hard -->
 <!-- assignee: Paloma -->
+
+#### Restringir la creación de tareas en fechas anteriores al día actual
+<!-- id: task-1796922767477-15 -->
+Impedir que los usuarios puedan programar o añadir nuevas tareas en días pasados tanto desde la interfaz del calendario como desde la interfaz del formulario.
+- [x] Deshabilitar visualmente las celdas de días anteriores a hoy
+- [x] Bloquear el evento de clic en días pasados para impedir abrir el formulario de creación
+- [x] Añadir el atributo dinámico :min con la fecha actual al input type date
+- [x] Agregar validación previa al envío
+<!-- assignee: Elena -->

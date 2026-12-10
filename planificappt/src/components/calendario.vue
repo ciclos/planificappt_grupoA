@@ -14,6 +14,7 @@ const hoy = new Date()
 const anioHoy = hoy.getFullYear()
 const mesHoy = hoy.getMonth()
 const diaHoy = hoy.getDate()
+const inicioHoy = new Date(anioHoy, mesHoy, diaHoy)
 
 const vista = ref('mes')
 const fechaReferencia = ref(new Date(anioHoy, mesHoy, diaHoy))
@@ -106,13 +107,21 @@ function esHoy(fechaODia) {
     )
 }
 
+function esDiaPasado(fechaODia){
+    const fecha = fechaODia instanceof Date ? new Date(fechaODia.getFullYear(), fechaODia.getMonth(), fechaODia.getDate()) : new Date(anioVisualizado.value, mesVisualizado.value, fechaODia);
+
+    return fecha < inicioHoy;
+}
+
 function tareasDelDia(fechaODia) {
     const fechaBuscada = obtenerFechaISO(fechaODia)
     return props.tasks.filter(t => t.dueDate === fechaBuscada)
 }
 
 function pulsarDia(fechaODia) {
-    emit('seleccionar-dia', obtenerFechaISO(fechaODia))
+    if(!esDiaPasado(fechaODia)){
+        emit('seleccionar-dia', obtenerFechaISO(fechaODia))
+    }
 }
 
 function eliminarTarea(taskId) {
@@ -183,6 +192,7 @@ function pulsarTarea(taskId) {
 
                 <div
                     class="dias"
+                    :class="{'dia-pasado': esDiaPasado(numero)}"
                     v-for="numero in diasTotales"
                     :key="numero"
                     @click="pulsarDia(numero)"
@@ -235,6 +245,7 @@ function pulsarTarea(taskId) {
             <div class="contenedor-dias">
                 <div
                     class="dias dias-semana-alto"
+                    :class="{'dia-pasado': esDiaPasado(fecha)}"
                     v-for="fecha in diasEstaSemana"
                     :key="fecha.toISOString()"
                     @click="pulsarDia(fecha)"
@@ -278,7 +289,10 @@ function pulsarTarea(taskId) {
         <div v-if="vista === 'dia'">
             <h3>{{ tituloDiaActual }}</h3>
 
-            <div class="dias dia-unico" @click="pulsarDia(fechaReferencia)">
+            <div 
+            :class="{'dia-pasado': esDiaPasado(fechaReferencia)}"
+            class="dias dia-unico" 
+            @click="pulsarDia(fechaReferencia)">
                 <p
                     v-if="tareasDelDia(fechaReferencia).length === 0"
                     class="sin-tareas"
@@ -412,6 +426,27 @@ function pulsarTarea(taskId) {
 .dias:hover {
     border-color: #7051a3;
     background-color: #f3eefb;
+}
+
+.dias.dia-pasado{
+    background-color: #f3f1f6;
+    border-color: #ebe7f2;
+    opacity: 0.6;
+    cursor: default;
+}
+
+.dias.dia-pasado:hover{
+    border-color: #ebe7f2;
+    background-color: #f3f1f6;
+}
+
+.dias.dia-pasado.numero-dia{
+    color: #9e96aa;
+}
+
+.dias.dia-pasado.mini-tarea,
+.dias.dia-pasado.tarea-dia-detalle{
+    cursor: pointer;
 }
 
 .dias-semana-alto {
