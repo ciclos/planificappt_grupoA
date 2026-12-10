@@ -202,7 +202,7 @@ function pulsarTarea(taskId) {
                         >
                             <div
                                 class="mini-tarea"
-                                :class="{ completada: tarea.completed }"
+                                :class="{ completada: tarea.completed, 'en-curso': tarea.fecha_inicio && !tarea.completed && !tarea.fecha_fin }"
                                 :title="tarea.title"
                                 @click.stop="pulsarTarea(tarea.id)"
                             >
@@ -254,7 +254,7 @@ function pulsarTarea(taskId) {
                         >
                             <div
                                 class="mini-tarea"
-                                :class="{ completada: tarea.completed }"
+                                :class="{ completada: tarea.completed, 'en-curso': tarea.fecha_inicio && !tarea.completed && !tarea.fecha_fin }"
                                 :title="tarea.title"
                                 @click.stop="pulsarTarea(tarea.id)"
                             >
@@ -292,15 +292,12 @@ function pulsarTarea(taskId) {
                         v-for="tarea in tareasDelDia(fechaReferencia)"
                         :key="tarea.id"
                         class="tarea-dia-detalle"
-                        :class="{ completada: tarea.completed }"
+                        :class="{ completada: tarea.completed, 'en-curso': tarea.fecha_inicio && !tarea.completed && !tarea.fecha_fin }"
                         @click.stop="pulsarTarea(tarea.id)"
                     >
                         <span>
                             <strong>{{ tarea.title }}</strong>
                             <template v-if="tarea.module"> — {{ tarea.module }}</template>
-                            <span class="progreso-dia">
-                                ({{ tarea.ejerciciosHechos ?? 0 }}/{{ tarea.ejercicios }} ej.)
-                            </span>
                         </span>
                         <button
                             type="button"
@@ -480,6 +477,12 @@ function pulsarTarea(taskId) {
     text-decoration: line-through;
 }
 
+.mini-tarea.en-curso {
+    background: #fff7ed;
+    color: #9a3412;
+    box-shadow: inset 3px 0 0 #f59e0b;
+}
+
 .btn-eliminar-mini {
     border: none;
     background: transparent;
@@ -518,10 +521,9 @@ function pulsarTarea(taskId) {
     background: #f0fdf4;
 }
 
-.progreso-dia {
-    color: #6b5e80;
-    font-size: 12px;
-    margin-left: 6px;
+.tarea-dia-detalle.en-curso {
+    border-left-color: #f59e0b;
+    background: #fff7ed;
 }
 
 .btn-eliminar-detalle {

@@ -13,15 +13,18 @@ const props = defineProps({
     historial: {
         type: Array,
         default: () => []
+    },
+    guardando: {
+        type: Boolean,
+        default: false
     }
 })
 
-// Nuevos eventos limpios para conectar con App.vue y MySQL
+// Eventos del ciclo de vida de una tarea; el almacenamiento lo gestiona App.vue.
 const emit = defineEmits([
     'iniciar-tarea',
     'finalizar-tarea',
     'cancelar-inicio',
-    'registrar-sesion',
     'volver'
 ])
 
@@ -84,6 +87,7 @@ function formatearFechaHora(fechaRaw) {
     return d.toLocaleString('es-ES', {
         day: '2-digit',
         month: '2-digit',
+        year: 'numeric',
         hour: '2-digit',
         minute: '2-digit'
     })
@@ -106,95 +110,91 @@ function formatearDuracion(totalSeg) {
     return partes.join(' ') || '1m'
 }
 
-// 1. INICIAR TAREA: Guarda fecha_inicio en la tarea y avisa al padre (MySQL)
-function iniciarTarea() {
-    if (!tareaActual.value || estadoTareaActual.value === 'completada') return
-
-    const ahoraISO = new Date().toISOString()
-
-    // Actualización optimista local para reflejar el cambio al instante
-    tareaActual.value.fecha_inicio = ahoraISO
-
-    emit('iniciar-tarea', {
-        taskId: tareaActual.value.id,
-        fecha_inicio: ahoraISO
-    })
+// La primera etiqueta de la tarea se utiliza como categoría para comparar tareas similares.
+function obtenerTipoTarea(tarea) {
+    if (!tarea) return null
+    if (tarea.tipo) return tarea.tipo
+    if (tarea.tag) return tarea.tag
+    if (Array.isArray(tarea.tags) && tarea.tags.length > 0) return tarea.tags[0]
+    return null
 }
 
-// 2. DESCARTAR INICIO: Por si el usuario pulsó Iniciar por error
+// El componente solicita la operación; App.vue la guarda en MySQL.
+function iniciarTarea() {
+    if (!tareaActual.value || estadoTareaActual.value !== 'pendiente' || props.guardando) return
+    emit('iniciar-tarea', { taskId: tareaActual.value.id })
+}
+
 function cancelarInicio() {
-    if (!tareaActual.value) return
+    if (!tareaActual.value || estadoTareaActual.value !== 'en_curso' || props.guardando) return
     if (confirm('¿Deseas restablecer esta tarea a pendiente y borrar su fecha de inicio?')) {
-        tareaActual.value.fecha_inicio = null
-        emit('cancelar-inicio', {
-            taskId: tareaActual.value.id
-        })
+        emit('cancelar-inicio', { taskId: tareaActual.value.id })
     }
 }
 
-// 3. FINALIZAR TAREA: Guarda fecha_fin, calcula la diferencia real y registra en historial
 const notasSesion = ref('')
 const dificultad = ref('normal')
 const mostrarModal = ref(false)
 const ultimaTareaGuardada = ref(null)
+const finalizacionPendiente = ref(false)
 
 function finalizarTarea() {
-    if (!tareaActual.value || !tareaActual.value.fecha_inicio) return
+    if (!tareaActual.value || estadoTareaActual.value !== 'en_curso' || props.guardando) return
 
-    const inicio = new Date(tareaActual.value.fecha_inicio)
-    const fin = new Date()
-    const finISO = fin.toISOString()
-
-    // Diferencia total transcurrida en segundos (incluye horas/días entre medias)
-    const segundosTotales = Math.max(1, Math.round((fin - inicio) / 1000))
-    const duracionLegible = formatearDuracion(segundosTotales)
-
-    // Actualización optimista local
-    tareaActual.value.fecha_fin = finISO
-    tareaActual.value.tiempo_tardado_segundos = segundosTotales
-    tareaActual.value.completed = true
-
+    finalizacionPendiente.value = true
     emit('finalizar-tarea', {
         taskId: tareaActual.value.id,
-        fecha_fin: finISO,
-        tiempo_tardado_segundos: segundosTotales
-    })
-
-    const registro = {
-        id: Date.now(),
-        tareaOriginalId: tareaActual.value.id,
-        titulo: tareaActual.value.title,
-        asignatura: normalizarModulo(tareaActual.value.module),
-        tipo: tareaActual.value.tipo || tareaActual.value.tag || 'Actividad',
-        tramoFechas: `${formatearFechaHora(tareaActual.value.fecha_inicio)} → ${formatearFechaHora(finISO)}`,
-        tiempoTotalSegundos: segundosTotales,
-        tiempoTotalFormateado: duracionLegible,
         notas: notasSesion.value,
         dificultad: dificultad.value
-    }
-
-    emit('registrar-sesion', registro)
-    ultimaTareaGuardada.value = registro
-    notasSesion.value = ''
-    dificultad.value = 'normal'
-    mostrarModal.value = true
+    })
 }
+
+// El modal solo aparece cuando MySQL confirma la finalización y App.vue recarga la tarea.
+watch(
+    () => tareaActual.value?.fecha_fin,
+    (fechaFin) => {
+        if (!finalizacionPendiente.value || !fechaFin || !tareaActual.value) return
+
+        const tarea = tareaActual.value
+        const segundos = Number(tarea.tiempo_tardado_segundos) || 0
+        ultimaTareaGuardada.value = {
+            titulo: tarea.title,
+            tramoFechas: `${formatearFechaHora(tarea.fecha_inicio)} → ${formatearFechaHora(fechaFin)}`,
+            tiempoTotalSegundos: segundos,
+            tiempoTotalFormateado: formatearDuracion(segundos)
+        }
+        mostrarModal.value = true
+        finalizacionPendiente.value = false
+        notasSesion.value = ''
+        dificultad.value = 'normal'
+    }
+)
+
+// Si la API falla, permite volver a intentarlo en lugar de dejar pendiente el modal.
+watch(
+    () => props.guardando,
+    (estaGuardando, estabaGuardando) => {
+        if (estabaGuardando && !estaGuardando && estadoTareaActual.value !== 'completada') {
+            finalizacionPendiente.value = false
+        }
+    }
+)
 
 function cerrarModal() {
     mostrarModal.value = false
 }
 
 // Historial recibido desde App.vue
-const historialTareas = computed(() => props.historial)
+const historialTareas = computed(() => props.historial.filter(item => item.esCompleta !== false && item.fechaInicio && item.fechaFin))
 
 // Aprendizaje por asignatura (y tipo de actividad si coincide)
 const estimacionAsignatura = computed(() => {
     if (!tareaActual.value) return null
     const moduloActual = normalizarModulo(tareaActual.value.module)
-    const tipoActual = tareaActual.value.tipo || tareaActual.value.tag || null
+    const tipoActual = obtenerTipoTarea(tareaActual.value)
 
     const deMismaAsignatura = historialTareas.value.filter(
-        item => normalizarModulo(item.asignatura) === moduloActual && item.tiempoTotalSegundos > 0
+        item => normalizarModulo(item.asignatura) === moduloActual && Number(item.tiempoTotalSegundos) > 0
     )
 
     if (deMismaAsignatura.length === 0) return null
@@ -205,7 +205,7 @@ const estimacionAsignatura = computed(() => {
         : []
 
     const muestra = deMismoTipo.length > 0 ? deMismoTipo : deMismaAsignatura
-    const totalSeg = muestra.reduce((acc, item) => acc + item.tiempoTotalSegundos, 0)
+    const totalSeg = muestra.reduce((acc, item) => acc + (Number(item.tiempoTotalSegundos) || 0), 0)
     const mediaSeg = Math.round(totalSeg / muestra.length)
 
     return {
@@ -218,11 +218,13 @@ const estimacionAsignatura = computed(() => {
 
 // Resumen global para pestaña Métricas
 const resumenMetricas = computed(() => {
-    if (historialTareas.value.length === 0) return null
-
-    const segTotales = historialTareas.value.reduce((acc, item) => acc + (item.tiempoTotalSegundos || 0), 0)
-    const mediaGlobalSeg = Math.round(segTotales / historialTareas.value.length)
     const enCursoCount = props.tasks.filter(t => t.fecha_inicio && !t.completed && !t.fecha_fin).length
+    if (historialTareas.value.length === 0 && enCursoCount === 0) return null
+
+    const segTotales = historialTareas.value.reduce((acc, item) => acc + (Number(item.tiempoTotalSegundos) || 0), 0)
+    const mediaGlobalSeg = historialTareas.value.length > 0
+        ? Math.round(segTotales / historialTareas.value.length)
+        : 0
 
     return {
         totalCompletadas: historialTareas.value.length,
@@ -232,6 +234,13 @@ const resumenMetricas = computed(() => {
     }
 })
 
+function formatearTramoHistorial(item) {
+    if (item.fechaInicio && item.fechaFin) {
+        return `${formatearFechaHora(item.fechaInicio)} → ${formatearFechaHora(item.fechaFin)}`
+    }
+    return item.tramoFechas || item.tramoHorario || '—'
+}
+
 function obtenerDatosAsignatura(nombreAsignatura) {
     const filtradas = historialTareas.value.filter(
         item => normalizarModulo(item.asignatura) === nombreAsignatura && item.tiempoTotalSegundos > 0
@@ -239,7 +248,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
 
     if (filtradas.length === 0) return { hechas: 0, mediaTexto: '' }
 
-    const seg = filtradas.reduce((acc, item) => acc + item.tiempoTotalSegundos, 0)
+    const seg = filtradas.reduce((acc, item) => acc + (Number(item.tiempoTotalSegundos) || 0), 0)
     const mediaSeg = Math.round(seg / filtradas.length)
 
     return {
@@ -254,7 +263,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
         <!-- CABECERA Y PESTAÑAS (Navegación siempre libre) -->
         <header class="window-header">
             <div class="header-left">
-                <button class="btn-back-cal" @click="emit('volver')">
+                <button class="btn-back-cal" @click="emit('volver')" :disabled="guardando">
                     ← Calendario
                 </button>
 
@@ -290,9 +299,9 @@ function obtenerDatosAsignatura(nombreAsignatura) {
         <section v-if="vistaActiva === 'sesion' && tareaActual" class="window-body">
             <!-- Selector de actividad libre (sin :disabled) -->
             <div class="task-selector-bar">
-                <label class="selector-label">Actividad seleccionada (puedes cambiar de tarea o volver al calendario sin perder nada):</label>
+                <label class="selector-label">Tarea seleccionada (puedes cambiar de actividad o volver al calendario en cualquier momento):</label>
                 <select :value="tareaActual.id" class="modern-select"
-                    @change="cambiarTarea($event.target.value)">
+                    @change="cambiarTarea($event.target.value)" :disabled="guardando">
                     <option v-for="t in props.tasks" :key="t.id" :value="t.id">
                         {{ (t.completed || t.fecha_fin) ? '[COMPLETADA]' : t.fecha_inicio ? '[EN CURSO]' : '[PENDIENTE]' }}
                         {{ t.title }} ({{ normalizarModulo(t.module) }})
@@ -329,9 +338,9 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                 </div>
 
                 <div class="readonly-meta-strip">
-                    <div v-if="tareaActual.tipo || tareaActual.tag" class="meta-pill">
-                        <span>Tipo:</span>
-                        <strong>{{ tareaActual.tipo || tareaActual.tag }}</strong>
+                    <div v-if="obtenerTipoTarea(tareaActual)" class="meta-pill">
+                        <span>Etiqueta:</span>
+                        <strong>{{ obtenerTipoTarea(tareaActual) }}</strong>
                     </div>
                     <div class="meta-pill">
                         <span>Fecha prevista:</span>
@@ -358,7 +367,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
             <!-- Control de Inicio y Fin (Sin reloj en vivo ni contador de ejercicios) -->
             <section class="timer-card" :class="{ 'timer-running': estadoTareaActual === 'en_curso' }">
                 <div class="timer-top-status">
-                    <span class="timer-sublabel">PLAZO TRANSCURRIDO (INICIO — FIN)</span>
+                    <span class="timer-sublabel">TIEMPO REGISTRADO ENTRE INICIO Y FIN</span>
                     <span v-if="estadoTareaActual === 'en_curso'" class="live-pace-badge">
                         Iniciada el {{ formatearFechaHora(tareaActual.fecha_inicio) }}
                     </span>
@@ -391,22 +400,25 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                         v-if="estadoTareaActual === 'pendiente'"
                         class="control-btn btn-start"
                         @click="iniciarTarea"
+                        :disabled="guardando"
                     >
-                        <span>Iniciar Tarea</span>
+                        <span>{{ guardando ? 'Guardando...' : 'Iniciar Tarea' }}</span>
                     </button>
 
                     <button
                         v-if="estadoTareaActual === 'en_curso'"
                         class="control-btn btn-finish"
                         @click="finalizarTarea"
+                        :disabled="guardando"
                     >
-                        <span>Finalizar Tarea</span>
+                        <span>{{ guardando ? 'Guardando...' : 'Finalizar Tarea' }}</span>
                     </button>
 
                     <button
                         v-if="estadoTareaActual === 'en_curso'"
                         class="control-btn btn-reset"
                         @click="cancelarInicio"
+                        :disabled="guardando"
                     >
                         <span>✖ Descartar inicio</span>
                     </button>
@@ -442,7 +454,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                     </div>
                 </div>
                 <textarea v-model="notasSesion" rows="2" class="notes-textarea"
-                    placeholder="Añade cualquier comentario antes de pulsar Finalizar Tarea..."></textarea>
+                    placeholder="Añade algún comentario sobre la actividad (opcional)..."></textarea>
             </section>
         </section>
 
@@ -460,7 +472,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
             <div class="history-view-card">
                 <div>
                     <h3 class="view-heading">Registro de Tareas Completadas</h3>
-                    <p class="view-subheading">Tiempo real transcurrido desde que iniciaste cada tarea hasta su entrega.</p>
+                    <p class="view-subheading">Tiempo transcurrido desde que marcaste el inicio hasta que finalizaste cada tarea.</p>
                 </div>
 
                 <div v-if="historialTareas.length === 0" class="empty-state">
@@ -486,14 +498,14 @@ function obtenerDatosAsignatura(nombreAsignatura) {
                                     <div class="table-task-cell">
                                         <strong>{{ item.titulo }}</strong>
                                         <span class="mini-subject-pill" :style="{
-                                            backgroundColor: asignaturasInfo[item.asignatura]?.bg || '#eef2ff',
-                                            color: asignaturasInfo[item.asignatura]?.color || '#4f46e5'
+                                            backgroundColor: asignaturasInfo[normalizarModulo(item.asignatura)]?.bg || '#eef2ff',
+                                            color: asignaturasInfo[normalizarModulo(item.asignatura)]?.color || '#4f46e5'
                                         }">
-                                            {{ item.asignatura }}
+                                            {{ normalizarModulo(item.asignatura) }}
                                         </span>
                                     </div>
                                 </td>
-                                <td>{{ item.tramoFechas || item.tramoHorario || '—' }}</td>
+                                <td>{{ formatearTramoHistorial(item) }}</td>
                                 <td><strong>{{ item.tiempoTotalFormateado }}</strong></td>
                                 <td>
                                     <span class="diff-tag" :class="item.dificultad || 'normal'">
@@ -512,7 +524,7 @@ function obtenerDatosAsignatura(nombreAsignatura) {
         <section v-else-if="vistaActiva === 'estadisticas'" class="window-body">
             <div class="metrics-container">
                 <h3 class="view-heading">Estimaciones y Tiempos por Asignatura</h3>
-                <p class="view-subheading">PlanificAppt aprende cuánto tardas en completar cada tipo de tarea.</p>
+                <p class="view-subheading">PlanificAppt utiliza el tiempo transcurrido de tareas completadas para mejorar sus próximas estimaciones.</p>
 
                 <div v-if="resumenMetricas" class="stats-grid">
                     <div class="stat-card">
